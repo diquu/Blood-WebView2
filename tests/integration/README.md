@@ -20,7 +20,7 @@ Coverage includes:
 - Four controller create/navigate/close cycles against one environment, followed by two environment/controller recreation cycles.
 - Borrowed-HWND ownership checks in an independent native host.
 
-The last verified run reports **44 passed, 0 failed** for this layer.
+The latest verified run reports **44 passed, 0 failed** for this layer.
 
 ## Real pkg/ui attachment suite
 
@@ -35,10 +35,10 @@ After the standalone suite, the same Blood executable:
 - Navigates local content and observes NavigationCompleted through the existing Window.poll loop.
 - Detaches WebView2 before closing the parent window and verifies that the host token is no longer live and no callbacks remain.
 
-This layer reports **11 passed** assertions. It uses Blood 0.0.29's internal blood_win_hwnd_for_host resolver for the feasibility spike; that symbol is not a stable public host contract.
+This layer reports **13 passed** assertions. It uses Blood 0.0.29's internal blood_win_hwnd_for_host resolver for the feasibility spike; that symbol is not a stable public host contract.
 
 ## Execution and limits
 
-Every assertion emits an individual [PASS] or [FAIL] line. Asynchronous waits are bounded; a failed assertion returns a non-zero process exit code. The latest verified run is [Actions run 53071724683](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), and its log/binaries are uploaded as the blood-webview2-windows-x64 artifact.
+Every assertion emits an individual [PASS] or [FAIL] line. Asynchronous waits are bounded; a failed assertion returns a non-zero process exit code. The latest verified run is [Actions run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), and its log/binaries are uploaded as the blood-webview2-windows-x64 artifact.
 
 These are integration tests, not unit tests and not complete WebView2 API coverage. Interactive keyboard, focus, accessibility, drag/drop, popup, permission and download tests, as well as pixel-level screenshot assertions, need a separate interactive desktop test layer.
