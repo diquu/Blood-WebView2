@@ -57,7 +57,7 @@ index 0000000..2222222 100644
  #include "../ui_shell_core.h"
  #include "../ui_ime.h"
  #include "../ui_inbox.h"
-@@ -3763,11 +3764,133 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
+@@ -3763,6 +3763,135 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
      return provider;
  }
  
@@ -118,7 +118,8 @@ index 0000000..2222222 100644
 +    if (!slot_matches || slot_closing || ui_shell_core_is_closing(&s->core)) {
 +        ui_host_table_end_borrow(&g_shells, host_token);
 +        free(record);
-+        return slot_closing ? BLOOD_UI_WIN_HOST_LEASE_CLOSING : BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST;
++        return (slot_closing || shell_closing)
+            ? BLOOD_UI_WIN_HOST_LEASE_CLOSING : BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST;
 +    }
 +    if (s->headless) {
 +        ui_host_table_end_borrow(&g_shells, host_token);
