@@ -21,6 +21,9 @@ add_library(blood_webview2 STATIC
   tests/integration_suite.cpp)
 
 target_compile_features(blood_webview2 PUBLIC cxx_std_17)
+if(MSVC)
+  target_compile_options(blood_webview2 PRIVATE /utf-8 /W4 /permissive-)
+endif()
 target_include_directories(blood_webview2 PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${WEBVIEW2_INCLUDE_DIR}")
