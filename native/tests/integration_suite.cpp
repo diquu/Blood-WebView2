@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -669,6 +670,8 @@ private:
 } // namespace
 
 extern "C" int32_t bw2_run_integration_tests(void) {
-    IntegrationSuite suite;
+    // Keep callback context alive for the process lifetime even if a timed-out
+    // WebView2 async operation completes during shutdown.
+    static IntegrationSuite suite;
     return static_cast<int32_t>(suite.run());
 }
