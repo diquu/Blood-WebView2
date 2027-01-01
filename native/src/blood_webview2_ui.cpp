@@ -623,6 +623,18 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
         zeroed_lease != 0 || zeroed_hwnd != nullptr || zeroed_tid != 0) return kComFailure;
     if (blood_ui_win_host_lease_acquire(host_token, nullptr, &zeroed_hwnd, &zeroed_tid)
         != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kComFailure;
+    zeroed_lease = 99;
+    zeroed_tid = 99;
+    if (blood_ui_win_host_lease_acquire(host_token, &zeroed_lease, nullptr, &zeroed_tid)
+            != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT ||
+        zeroed_lease != 0 || zeroed_tid != 0) return kComFailure;
+    zeroed_lease = 99;
+    zeroed_hwnd = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+    if (blood_ui_win_host_lease_acquire(host_token, &zeroed_lease, &zeroed_hwnd, nullptr)
+            != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT ||
+        zeroed_lease != 0 || zeroed_hwnd != nullptr) return kComFailure;
+    if (blood_ui_win_host_lease_release(0) != BLOOD_UI_WIN_HOST_LEASE_INVALID_LEASE)
+        return kComFailure;
 
 #ifdef BLOOD_WEBVIEW2_TESTING
     blood_ui_win_host_lease_test_fail_next_alloc();
