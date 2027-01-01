@@ -2,9 +2,28 @@
 
 **Native, ownership-aware WebView2 integration for the Blood programming language.**
 
-Blood WebView2 aims to provide a small, explicit and efficient bridge between Blood applications and Microsoft's WebView2 control on Windows.
+Blood WebView2 is an early Windows x64 project for embedding Microsoft's WebView2 control in Blood applications through a narrow C ABI adapter.
 
-> **Status: pre-alpha / feasibility phase.** This repository is currently a project plan and bootstrap. It does not yet provide a working WebView2 binding. APIs and performance claims will only be published after implementation and verification against the current Blood compiler and WebView2 SDK.
+> **Status: pre-alpha.** The repository now contains an initial Win32/WebView2 host and a Blood entry-point example. The public binding API, `pkg/ui` integration, runtime smoke tests and performance profile are not complete. Do not treat this bootstrap as a stable library.
+
+## Current example
+
+The first example is in [examples/minimal](examples/minimal/). It is intentionally small:
+
+- `main.blood` calls one imported C ABI function.
+- `native/src/blood_webview2.cpp` owns the Win32 window, COM objects and STA message loop.
+- The native host opens WebView2 and navigates to `https://example.com`.
+- COM objects are released on the UI thread before COM is uninitialized.
+
+This first spike uses a standalone Win32 host. It does **not yet** obtain an HWND from `pkg/ui`; that integration remains an explicit M0 task. The example is a feasibility scaffold, not the final ergonomic Blood API.
+
+## Build through GitHub Actions
+
+The [Windows x64 workflow](.github/workflows/windows.yml) runs on GitHub-hosted Windows runners. It installs Blood, downloads a pinned WebView2 SDK NuGet package, builds the native adapter with CMake, and compiles the Blood example.
+
+To run it manually, open the repository's **Actions → Windows x64 → Run workflow** page. Pull requests and pushes to `main` also trigger it.
+
+Local prerequisites, if needed: Windows x64, Blood, CMake, Visual Studio C++ Build Tools and the pinned WebView2 SDK.
 
 ## Goals
 
@@ -21,55 +40,37 @@ Blood WebView2 aims to provide a small, explicit and efficient bridge between Bl
 - Reimplementing Chromium or the WebView2 runtime.
 - Claiming that Blood makes page rendering or JavaScript execution faster.
 - Hiding COM, threading, security or runtime constraints behind unsafe convenience APIs.
-- Supporting every WebView2 feature in the first release.
-- Promising stable Windows support before the Blood Windows target is ready.
+- Supporting other operating systems in the initial development phase.
 
-## Proposed architecture
+## Architecture
 
 ```text
 Blood application
       |
-Blood WebView2 API
+      | extern service / C ABI
+      v
+Small native Win32 + C++ adapter
       |
-Small C ABI adapter (C++ / COM)
-      |
-Microsoft WebView2 SDK and Runtime
+      v
+WebView2 SDK -> WebView2 Runtime
 ```
 
-Blood owns the public API, application-facing types and orchestration. The native adapter translates a deliberately narrow C ABI into WebView2 COM calls, owns COM-specific implementation details, and reports errors through explicit result values and callbacks.
+Blood owns application-level orchestration. The native adapter owns Win32 and COM implementation details. The adapter is not assumed to be zero-cost; every boundary crossing, allocation and copy must be measured.
 
-The adapter is not assumed to be zero-cost. Every boundary crossing, allocation and copy must be measured.
+## Milestones
 
-## Initial milestones
-
-1. **M0 — Feasibility:** validate Blood FFI, Windows x64 toolchain, native window handle access, COM initialization, STA message pump and WebView2 SDK integration.
+1. **M0 — Feasibility:** validate Blood FFI, Windows x64 toolchain, `pkg/ui` HWND integration, STA message pump and WebView2 lifecycle.
 2. **M1 — Core:** environment, controller, bounds, visibility, navigation and deterministic close.
 3. **M2 — Messaging:** script execution, JSON messages and event registration/removal.
 4. **M3 — Performance:** benchmark suite, allocation/copy audit, batching and lifecycle stress tests.
-5. **M4 — Extended API:** profiles, permissions, downloads and local content where the underlying SDK supports them.
+5. **M4 — Extended API:** profiles, permissions, downloads and local content where supported.
 6. **M5 — 1.0:** stable documented API after compatibility and release criteria are met.
 
 See [Implementation plan](docs/IMPLEMENTATION_PLAN.md), [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE.md), and [ADR 0001](docs/decisions/0001-native-boundary.md).
 
-## Platform and prerequisites
-
-Initial target: **Windows x64**.
-
-Expected prerequisites (to be confirmed in M0):
-
-- A working Blood compiler/toolchain with Windows x64 support.
-- Windows SDK and a C++ compiler for the adapter.
-- Microsoft Edge WebView2 SDK headers/libraries.
-- WebView2 Runtime (Evergreen or a supported fixed-version deployment).
-- A native host window handle and a UI-thread message pump.
-
-## API design status
-
-The public API is intentionally not frozen. Examples in planning documents are conceptual, not verified Blood syntax. We will add compilable examples only after validating syntax and FFI against the exact Blood toolchain version used by CI.
-
 ## Performance policy
 
-Performance claims require reproducible benchmarks against a C++ WebView2 host using the same machine, runtime, SDK, workload and build configuration. We will report startup, navigation, message latency/throughput, memory, allocations and teardown separately.
+Performance claims require reproducible benchmarks against a C++ WebView2 host using the same machine, runtime, SDK, workload and build configuration. The target is to reduce host-side bridge overhead, not browser rendering or JavaScript execution time.
 
 ## Security
 
