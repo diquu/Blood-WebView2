@@ -41,7 +41,7 @@ The existing pkg/ui Window.poll path pumps the Win32 message queue and delivers 
 - M1's maintained Blood patch exposes a scoped `BloodUiWinHostLease` backed by `UiHostTable`'s in-flight borrow. A successful lease pins the host shell and parent HWND until its matching release.
 - The adapter owns the lease while the WebView2 environment/controller and async callback contexts may access the host.
 - The adapter owns WebView2 environment/controller/CoreWebView2 references and event registrations.
-- Close order: stop accepting operations; cancel/mark callbacks; remove parent subclass and WebView2 event handlers; close controller; release COM references; drain callback contexts; release the host lease. The precise ordering must ensure no callback can touch the HWND after lease release.
+- Close order: stop accepting operations and mark the view closing; remove the parent subclass and WebView2 event handlers; close the controller; release COM references; then release the host lease. Callback contexts may remain retained briefly after lease release only when their first action is to observe the closing state and return without touching the parent HWND, controller or other host-owned state. The integration suite exercises this late-callback path.
 - A close requested re-entrantly while a lease is held must be deferred by pkg/ui until the last owner-thread lease is released.
 - Lease release is owner-thread-affine and exactly-once. Wrong-thread release must not consume the lease.
 - No COM pointer or HWND is exposed through Blood's public application-level API.
