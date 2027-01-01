@@ -575,7 +575,8 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "deferred pkg/ui parent close waits for final independent lease release",
         "WebView2 host lease pins parent through async attach and inert late callback after parent close",
         "two simultaneous WebView2 views retain independent leases and survive sibling close",
-        "reused pkg/ui host slot increments generation and rejects prior token"
+        "reused pkg/ui host slot increments generation and rejects prior token",
+        "synchronous and asynchronous environment/controller failures release leases and drain callbacks"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\n", passed ? "PASS" : "FAIL", labels[test_id]);
