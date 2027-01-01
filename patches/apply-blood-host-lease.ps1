@@ -41,6 +41,12 @@ $leaseImplementation = @'
  static SRWLOCK g_ui_win_host_leases_mu = SRWLOCK_INIT;
  static UiWinHostLeaseRecord *g_ui_win_host_leases = NULL;
  static volatile LONG64 g_ui_win_host_lease_next = 0;
+ #ifdef BLOOD_UI_HOST_LEASE_TESTING
+ static volatile LONG g_ui_win_host_lease_fail_next_alloc = 0;
+ void blood_ui_win_host_lease_test_fail_next_alloc(void) {
+     InterlockedExchange(&g_ui_win_host_lease_fail_next_alloc, 1);
+ }
+ #endif
 
  static bool ui_win_host_lease_id_in_use_locked(BloodUiWinHostLease lease) {
      for (UiWinHostLeaseRecord *it = g_ui_win_host_leases; it; it = it->next) {
@@ -63,7 +69,13 @@ $leaseImplementation = @'
      }
      if (host_token == 0uLL) return BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST;
 
-     UiWinHostLeaseRecord *record = (UiWinHostLeaseRecord *)calloc(1u, sizeof(*record));
+     UiWinHostLeaseRecord *record = NULL;
+ #ifdef BLOOD_UI_HOST_LEASE_TESTING
+     if (InterlockedExchange(&g_ui_win_host_lease_fail_next_alloc, 0) == 0)
+ #endif
+     {
+         record = (UiWinHostLeaseRecord *)calloc(1u, sizeof(*record));
+     }
      if (!record) return BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY;
 
      uint32_t slot = 0u;
@@ -170,6 +182,17 @@ $leaseImplementation = ($leaseImplementation -replace '\r?\n', $newline).TrimSta
 $source = $source.Replace($insertAnchor, $leaseImplementation + $newline + $insertAnchor)
 [System.IO.File]::WriteAllText($sourcePath, $source, [System.Text.UTF8Encoding]::new($false))
 
+# The fail-next-allocation hook is compiled only in this repository's CI-built
+# patched pkg/ui package. It is intentionally absent from the public lease header.
+$manifestPath = Join-Path $uiRoot "package.blood"
+$manifest = [System.IO.File]::ReadAllText($manifestPath)
+$testFlagAnchor = '"-DCOBJMACROS"]'
+if ([regex]::Matches($manifest, [regex]::Escape($testFlagAnchor)).Count -ne 1) {
+    throw "Pinned pkg/ui Windows C flags changed; cannot enable lease fault injection safely."
+}
+$manifest = $manifest.Replace($testFlagAnchor, '"-DCOBJMACROS", "-DBLOOD_UI_HOST_LEASE_TESTING"]')
+[System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
+
 $header = @'
  // Public Windows-only lease for native child surfaces attached to pkg/ui windows.
  // The HWND is borrowed and must not be used after the matching lease is released.
@@ -220,4 +243,6 @@ if (!(Select-String -Path $sourcePath -Pattern "blood_ui_win_host_lease_acquire"
     throw "Host lease implementation was not inserted."
 }
 if (!(Test-Path $headerPath)) { throw "Public host lease header was not created." }
+if (!(Select-String -Path $sourcePath -Pattern "blood_ui_win_host_lease_test_fail_next_alloc" -Quiet)) { throw "Lease allocation fault-injection hook was not inserted." }
+if (!(Select-String -Path $manifestPath -Pattern "BLOOD_UI_HOST_LEASE_TESTING" -Quiet)) { throw "Lease fault-injection test define was not added to pkg/ui Windows flags." }
 Write-Output "Applied downstream pkg/ui host lease patch to Blood $expectedRevision"
