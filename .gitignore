@@ -12,3 +12,6 @@
 # Blood build outputs
 /target/
 **/target/
+
+# Pinned upstream Blood source prepared and patched by Windows CI
+/.blood-upstream/
