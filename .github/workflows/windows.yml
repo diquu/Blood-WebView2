@@ -88,8 +88,9 @@ jobs:
         run: |
           Push-Location tests/integration
           try {
-            & .\blood-webview2-integration.exe
-            if ($LASTEXITCODE -ne 0) { throw "Dynamic WebView2 integration suite failed with exit code $LASTEXITCODE." }
+            & .\blood-webview2-integration.exe 2>&1 | Tee-Object -FilePath integration-test.log
+            $testExit = $LASTEXITCODE
+            if ($testExit -ne 0) { throw "Dynamic WebView2 integration suite failed with exit code $testExit." }
           } finally {
             Pop-Location
           }
@@ -101,5 +102,6 @@ jobs:
           path: |
             examples/minimal/blood-webview2.exe
             tests/integration/blood-webview2-integration.exe
+            tests/integration/integration-test.log
           if-no-files-found: error
           retention-days: 14
