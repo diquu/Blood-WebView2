@@ -161,6 +161,13 @@ private:
         const bool ready = SUCCEEDED(call) && wait_for([this] { return async_done_; }, 30000);
         const bool ok = ready && SUCCEEDED(async_result_) && environment_.Get() != nullptr;
         record("Create WebView2 environment asynchronously", ok);
+        if (ok) {
+            LPWSTR runtime_version = nullptr;
+            if (SUCCEEDED(environment_->get_BrowserVersionString(&runtime_version)) && runtime_version) {
+                std::printf("WebView2 Runtime: %ls\\n", runtime_version);
+                CoTaskMemFree(runtime_version);
+            }
+        }
         return ok;
     }
 
