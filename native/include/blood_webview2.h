@@ -44,6 +44,7 @@ int32_t bw2_ui_view_close(uint64_t view);
 int32_t bw2_ui_pending_callbacks(void);
 void bw2_ui_test_record(uint32_t test_id, int32_t passed);
 int32_t bw2_ui_host_is_live(uint64_t host_token);
+int32_t bw2_ui_test_host_lease_contract(uint64_t host_token);
 
 #ifdef __cplusplus
 }
