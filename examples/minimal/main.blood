@@ -5,11 +5,15 @@ extern service WebView2Host {
     fn run_demo() -> i32 = "bw2_run_demo"
 }
 
-pub fn main() -> i32 {
+pub fn main() -> u8 {
     if !(std.os.target() is .Windows) {
-        return 10
+        return 10u8
     }
     provide { WebView2Host } {
-        WebView2Host.run_demo()
+        if WebView2Host.run_demo() == 0i32 {
+            0u8
+        } else {
+            1u8
+        }
     }
 }
