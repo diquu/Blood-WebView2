@@ -72,6 +72,17 @@ See [Implementation plan](docs/IMPLEMENTATION_PLAN.md), [Architecture](docs/ARCH
 
 Performance claims require reproducible benchmarks against a C++ WebView2 host using the same machine, runtime, SDK, workload and build configuration. The target is to reduce host-side bridge overhead, not browser rendering or JavaScript execution time.
 
+
+## Tests
+
+The integration test executable is written as a Blood package at [tests/integration](tests/integration/); it invokes the native test harness through the same imported C ABI. It is run on Windows x64 by GitHub Actions after installing the WebView2 Evergreen Runtime.
+
+The dynamic suite covers actual runtime behavior, not just source inspection or compilation: environment/controller creation, navigation completion, DOM and JavaScript checks, Unicode, string and JSON message roundtrips, payload sizes through 16 KiB, controller visibility/bounds/zoom state, reload/navigation loops, event unregistration, and repeated controller lifecycle cycles. Each test prints a separate result and asynchronous operations have timeouts.
+
+Run history: [Windows x64 Actions](https://github.com/diquu/Blood-WebView2/actions).
+
+The initial integration tests use a hidden native HWND to keep the runner deterministic and non-interactive. They do not yet cover keyboard input, focus, accessibility, popups, permissions, downloads or user-driven rendering. Those belong in a separate interactive test layer on a runner with a real desktop session.
+
 ## Security
 
 Web content is untrusted input. Message handlers, navigation, permissions, downloads and local-resource access must be designed with explicit security boundaries. See [SECURITY.md](SECURITY.md).
