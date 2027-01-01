@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. M1 is in progress on `m1/host-lease-contract`; the project now maintains a small, version-pinned patch against Blood 0.0.29 to add a public Windows host-lease API. No performance guarantee is implied.
+Status: M0 feasibility is complete. M1 implementation and expanded Windows validation are in progress on `m1/host-lease-contract`. The project maintains a small, version-pinned downstream patch against Blood 0.0.29 to add a public Windows host-lease API. No performance guarantee is implied.
 
 ## M0 — Feasibility spike
 
@@ -48,10 +48,10 @@ This is a maintained patch, not an upstream release. The patch must stay minimal
 - [x] Remove the private HWND resolver from the production adapter and package FFI symbol list.
 - [x] Hold the lease from before async environment creation until COM/subclass teardown.
 - [x] Add strict C ABI compile-time assertions and a dynamic multi-lease / wrong-thread / duplicate-release / stale-token test.
-- [ ] Add deferred parent-close while a lease is held, headless lease result, and failure-injection coverage.
-- [ ] Add repeated lease acquire/release stress and verify the host-table borrow/lease registry drains to zero.
-- [ ] Exercise controller/environment failure paths and late callbacks after host close.
-- [ ] Run the full Windows CI suite successfully against the patched real `pkg/ui` package; fix all failures before M1 acceptance.
+- [x] Add deferred parent-close while a lease is held, headless lease rejection, allocation-failure injection and failure-path coverage.
+- [x] Add repeated lease acquire/release stress and verify the host-table borrow/lease registry drains after success and failure paths.
+- [x] Exercise synchronous/asynchronous environment and controller failure paths, multiple independent views, and late callbacks after parent close.
+- [x] Run the expanded Windows CI suite successfully against the patched real `pkg/ui` package; retain the CI run as acceptance evidence.
 - [x] Publish the supported Blood source revision, patch application steps and compatibility policy.
 
 ### Core API after the lease gate
