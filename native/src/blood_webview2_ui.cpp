@@ -1,4 +1,5 @@
 #include "blood_webview2.h"
+#include "ui_win_host_lease.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -16,9 +17,6 @@
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
-// Exported by Blood 0.0.29 pkg/ui/win/shell_win.c and declared in pkg/ui/win/ui_win.h.
-// It resolves the opaque UiHostTable token; the token itself is never treated as an HWND.
-extern "C" void* blood_win_hwnd_for_host(uint64_t host);
 
 namespace {
 enum : int32_t {
@@ -50,8 +48,9 @@ main{padding:24px;border:1px solid #73787f;border-radius:12px}strong{color:#7ccd
 )HTML";
 
 struct View {
-    HWND parent = nullptr;                 // borrowed; never destroyed or retained past close
+    HWND parent = nullptr;                 // borrowed only while host_lease is held
     DWORD owner_thread = 0;
+    BloodUiWinHostLease host_lease = 0;
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
@@ -122,7 +121,7 @@ LRESULT CALLBACK parent_subclass_proc(
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
-void close_com_objects(View& view) {
+bool close_com_objects(View& view) {
     if (view.has_parent_subclass) {
         if (view.parent && IsWindow(view.parent)) {
             (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, kParentSubclassId);
@@ -139,6 +138,17 @@ void close_com_objects(View& view) {
     }
     view.webview.Reset();
     view.environment.Reset();
+    if (view.host_lease != 0) {
+        const BloodUiWinHostLease lease = view.host_lease;
+        const BloodUiWinHostLeaseResult result = blood_ui_win_host_lease_release(lease);
+        if (result != BLOOD_UI_WIN_HOST_LEASE_OK) {
+            view.error = E_UNEXPECTED;
+            return false;
+        }
+        view.host_lease = 0;
+        view.parent = nullptr;
+    }
+    return true;
 }
 } // namespace
 
@@ -155,19 +165,34 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
         return kNotSta;
     }
 
-    // Blood 0.0.29 exposes this resolver for its own Windows integrations (bterm).
-    // It resolves the generation-tagged host token; never cast the token itself.
-    HWND parent = static_cast<HWND>(blood_win_hwnd_for_host(ui_host_token));
-    if (!parent || !IsWindow(parent)) return kHostUnavailable;
+    BloodUiWinHostLease acquired_lease = 0;
+    void* borrowed_hwnd = nullptr;
+    uint32_t lease_owner_thread = 0;
+    const BloodUiWinHostLeaseResult lease_result = blood_ui_win_host_lease_acquire(
+        ui_host_token, &acquired_lease, &borrowed_hwnd, &lease_owner_thread);
+    if (lease_result == BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD) return kWrongThread;
+    if (lease_result == BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kInvalidArgument;
+    if (lease_result == BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY) return kComFailure;
+    if (lease_result != BLOOD_UI_WIN_HOST_LEASE_OK) return kHostUnavailable;
+
+    HWND parent = static_cast<HWND>(borrowed_hwnd);
+    const DWORD owner_thread = static_cast<DWORD>(lease_owner_thread);
+    if (!parent || !IsWindow(parent) || owner_thread != GetCurrentThreadId()) {
+        (void)blood_ui_win_host_lease_release(acquired_lease);
+        return owner_thread != GetCurrentThreadId() ? kWrongThread : kHostUnavailable;
+    }
 
     DWORD process_id = 0;
-    const DWORD owner_thread = GetWindowThreadProcessId(parent, &process_id);
-    if (process_id != GetCurrentProcessId() || owner_thread == 0) return kHostUnavailable;
-    if (owner_thread != GetCurrentThreadId()) return kWrongThread;
+    const DWORD hwnd_thread = GetWindowThreadProcessId(parent, &process_id);
+    if (process_id != GetCurrentProcessId() || hwnd_thread != owner_thread) {
+        (void)blood_ui_win_host_lease_release(acquired_lease);
+        return kHostUnavailable;
+    }
 
     RECT client{};
     if (!GetClientRect(parent, &client) ||
         client.right <= client.left || client.bottom <= client.top) {
+        (void)blood_ui_win_host_lease_release(acquired_lease);
         return kHostUnavailable;
     }
 
@@ -179,13 +204,19 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
     view = std::make_shared<View>();
     view->parent = parent;
     view->owner_thread = owner_thread;
+    view->host_lease = acquired_lease;
+    acquired_lease = 0;
 
     handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
     if (handle == 0) handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(g_views_mutex);
         const auto result = g_views.emplace(handle, view);
-        if (!result.second) return kComFailure;
+        if (!result.second) {
+            view->closing = true;
+            (void)close_com_objects(*view);
+            return kComFailure;
+        }
         inserted = true;
     }
 
@@ -300,7 +331,7 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
             inserted = false;
         }
         view->closing = true;
-        close_com_objects(*view);
+        (void)close_com_objects(*view);
         return kComFailure;
     }
 
@@ -317,9 +348,13 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
         try {
             if (view) {
                 view->closing = true;
-                close_com_objects(*view);
+                (void)close_com_objects(*view);
             }
         } catch (...) {}
+        if (acquired_lease != 0) {
+            (void)blood_ui_win_host_lease_release(acquired_lease);
+            acquired_lease = 0;
+        }
         *out_view = 0;
         return kComFailure;
     }
@@ -448,7 +483,11 @@ extern "C" int32_t bw2_ui_view_close(uint64_t handle) try {
         g_views.erase(it);
     }
     view->closing = true;
-    close_com_objects(*view);
+    if (!close_com_objects(*view)) {
+        std::lock_guard<std::mutex> lock(g_views_mutex);
+        g_views.emplace(handle, view);
+        return kComFailure;
+    }
     view->state = kStateFailed;
     view->error = HRESULT_FROM_WIN32(ERROR_CANCELLED);
     view->parent = nullptr;
@@ -484,6 +523,12 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
 
 extern "C" int32_t bw2_ui_host_is_live(uint64_t host_token) {
     if (host_token == 0) return 0;
-    HWND hwnd = static_cast<HWND>(blood_win_hwnd_for_host(host_token));
-    return hwnd && IsWindow(hwnd) ? 1 : 0;
+    BloodUiWinHostLease lease = 0;
+    void* raw_hwnd = nullptr;
+    uint32_t owner_thread = 0;
+    if (blood_ui_win_host_lease_acquire(host_token, &lease, &raw_hwnd, &owner_thread)
+        != BLOOD_UI_WIN_HOST_LEASE_OK) return 0;
+    const BOOL live = raw_hwnd && IsWindow(static_cast<HWND>(raw_hwnd));
+    const BloodUiWinHostLeaseResult released = blood_ui_win_host_lease_release(lease);
+    return live && released == BLOOD_UI_WIN_HOST_LEASE_OK ? 1 : 0;
 }
