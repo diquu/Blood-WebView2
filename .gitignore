@@ -1,0 +1,14 @@
+# Native build tree
+/native/build/
+
+# Generated Blood package link directories
+/examples/minimal/vendor/lib/*.lib
+/tests/integration/vendor/lib/*.lib
+
+# Generated executables
+/examples/minimal/*.exe
+/tests/integration/*.exe
+
+# Blood build outputs
+/target/
+**/target/
