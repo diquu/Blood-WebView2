@@ -194,10 +194,16 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                                 return S_OK;
                             }
 
-                            RECT bounds{};
-                            hr = GetClientRect(view->parent, &bounds)
-                                ? view->controller->put_Bounds(bounds)
-                                : HRESULT_FROM_WIN32(GetLastError());
+                            RECT client{};
+                            if (!GetClientRect(view->parent, &client) ||
+                                client.right - client.left <= 48 || client.bottom - client.top <= 48) {
+                                fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+                            // Keep a visible host margin around the native child surface.
+                            RECT bounds{24, 24, client.right - 24, client.bottom - 24};
+                            hr = view->controller->put_Bounds(bounds);
                             if (FAILED(hr)) {
                                 fail_view(view, hr);
                                 close_com_objects(*view);
@@ -264,8 +270,10 @@ extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
     if (view->closing) return kInvalidHandle;
     if (view->state != kStateReady || !view->controller) return kNotReady;
     if (!IsWindow(view->parent)) return kHostUnavailable;
-    RECT bounds{};
-    if (!GetClientRect(view->parent, &bounds)) return kHostUnavailable;
+    RECT client{};
+    if (!GetClientRect(view->parent, &client) ||
+        client.right - client.left <= 48 || client.bottom - client.top <= 48) return kHostUnavailable;
+    RECT bounds{24, 24, client.right - 24, client.bottom - 24};
     const HRESULT hr = view->controller->put_Bounds(bounds);
     if (FAILED(hr)) {
         view->error = hr;
@@ -293,8 +301,10 @@ extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) {
     if (owner != kOk) return owner;
     if (view->closing) return kInvalidHandle;
     if (view->state != kStateReady || !view->controller) return kNotReady;
-    RECT expected{}, actual{};
-    if (!GetClientRect(view->parent, &expected)) return kHostUnavailable;
+    RECT client{}, actual{};
+    if (!GetClientRect(view->parent, &client) ||
+        client.right - client.left <= 48 || client.bottom - client.top <= 48) return kHostUnavailable;
+    RECT expected{24, 24, client.right - 24, client.bottom - 24};
     const HRESULT hr = view->controller->get_Bounds(&actual);
     if (FAILED(hr)) return kComFailure;
     return actual.left == expected.left && actual.top == expected.top &&
