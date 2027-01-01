@@ -383,7 +383,8 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "resize child bounds to pkg/ui client area",
         "deliver local navigation completion on pkg/ui message pump",
         "reject cross-thread close without destroying controller",
-        "detach WebView2 before pkg/ui destroys parent HWND"
+        "detach WebView2 before pkg/ui destroys parent HWND",
+        "reject a live headless pkg/ui host"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\\n", passed ? "PASS" : "FAIL", labels[test_id]);
