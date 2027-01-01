@@ -12,14 +12,14 @@ The first example is in [examples/minimal](examples/minimal/). It is intentional
 
 - `main.blood` calls one imported C ABI function.
 - `native/src/blood_webview2.cpp` owns the Win32 window, COM objects and STA message loop.
-- The native host opens WebView2 and navigates to `https://example.com`.
+- The native host loads a self-contained local HTML page and demonstrates a JavaScript-to-native WebMessage callback without a network dependency.
 - COM objects are released on the UI thread before COM is uninitialized.
 
 This first spike uses a standalone Win32 host. It does **not yet** obtain an HWND from `pkg/ui`; that integration remains an explicit M0 task. The example is a feasibility scaffold, not the final ergonomic Blood API.
 
 ## Build through GitHub Actions
 
-The [Windows x64 workflow](.github/workflows/windows.yml) runs on GitHub-hosted Windows runners. It pins Blood 0.0.29 and the documented WebView2 Release SDK 1.0.4402.50, installs the Evergreen Runtime, builds the native adapter with CMake, checks and compiles the Blood example, then compiles and runs the dynamic integration suite.
+The [Windows x64 workflow](.github/workflows/windows.yml) runs on a GitHub-hosted Windows Server 2022 x64 runner. It pins Blood 0.0.29 and the WebView2 Release SDK 1.0.4402.50, verifies or installs the Evergreen Runtime, builds the native adapter with CMake, checks and compiles the Blood example, then compiles and runs the dynamic integration suite.
 
 To run it manually, open the repository's **Actions → Windows x64 → Run workflow** page. Pull requests and pushes to `main` also trigger it.
 
