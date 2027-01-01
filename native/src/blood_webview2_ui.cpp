@@ -103,8 +103,9 @@ void close_com_objects(View& view) {
 } // namespace
 
 extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view) {
-    if (!out_view || ui_host_token == 0) return kInvalidArgument;
+    if (!out_view) return kInvalidArgument;
     *out_view = 0;
+    if (ui_host_token == 0) return kInvalidArgument;
 
     APTTYPE apartment = APTTYPE_CURRENT;
     APTTYPEQUALIFIER qualifier = APTTYPEQUALIFIER_NONE;
