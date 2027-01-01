@@ -1,0 +1,115 @@
+# Decision 0003: Public Windows pkg/ui host lease for native child views
+
+- Status: Proposed; requires an upstream Blood `pkg/ui` API before M1 can be accepted
+- Date: 2027-01-01
+- Scope: Windows x64, pinned Blood 0.0.29 baseline
+
+## Context
+
+M0 proves that a WebView2 controller can be attached to the real `pkg/ui` HWND, but the adapter imports `blood_win_hwnd_for_host`, an implementation symbol rather than a supported integration contract. The `Window.host_handle()` value is a generation-tagged `UiHostTable` capability and must never be cast to `HWND`.
+
+Blood's current Windows host table already has the primitive needed for a safe contract: a scoped borrow pins the shell while the host is live, and a same-thread re-entrant close is deferred until the outermost borrow ends. The current public surface does not expose that primitive as a native child-view lease.
+
+A plain HWND getter is insufficient. It returns a borrowed pointer without pinning the shell, so an asynchronous WebView2 environment/controller callback can race parent destruction. A copied HWND, `IsWindow` check, owner-thread check, or adapter-side subclass does not close that lifetime race.
+
+## Decision proposal
+
+Add a Windows-only native integration API to `pkg/ui` backed by the existing host-table borrow mechanism. This API is a native interoperability boundary, not a new general-purpose Blood-level raw-handle API.
+
+Proposed C ABI (names provisional; upstream maintainers own final naming):
+
+```c
+typedef uint64_t BloodUiWinHostLease;
+
+typedef enum BloodUiWinHostLeaseResult {
+    BLOOD_UI_WIN_HOST_LEASE_OK = 0,
+    BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT = 1,
+    BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST = 2,
+    BLOOD_UI_WIN_HOST_LEASE_HEADLESS = 3,
+    BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD = 4,
+    BLOOD_UI_WIN_HOST_LEASE_CLOSING = 5,
+    BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY = 6,
+    BLOOD_UI_WIN_HOST_LEASE_INVALID_LEASE = 7
+} BloodUiWinHostLeaseResult;
+
+BloodUiWinHostLeaseResult blood_ui_win_host_lease_acquire(
+    uint64_t host_token,
+    BloodUiWinHostLease *out_lease,
+    void **out_hwnd,
+    uint32_t *out_owner_thread_id);
+
+BloodUiWinHostLeaseResult blood_ui_win_host_lease_release(
+    BloodUiWinHostLease lease);
+```
+
+The HWND is returned only to native consumers and is borrowed, valid only while the matching lease remains held. The lease token is opaque, nonzero, generation-safe and must not be interpreted as a pointer or HWND. Acquire and release are owner-thread-only. Acquire validates the host-table generation, non-closing state, non-headless shell, live HWND, current process and owner thread before publishing a lease.
+
+The implementation must hold a real `UiHostTable` borrow for the full lease lifetime. Releasing the last lease on the closer thread may complete a previously deferred `Window.close()`; therefore the lease registry must be unlocked and its record detached before calling `ui_host_table_end_borrow`, because that call may destroy the shell and HWND. A failed/wrong-thread release must leave the lease intact so the owning thread can still release it.
+
+No caller may retain the HWND after release. The host owns and destroys the HWND; the lease owns only the right to keep its host shell alive. The WebView2 adapter owns COM references and its child controller, and must detach/close the controller before releasing the host lease.
+
+## Required lifecycle semantics
+
+1. Acquire only from the live host's owning UI thread.
+2. A successful lease pins the shell and HWND against destruction.
+3. A host entering close state rejects new leases immediately.
+4. If close is re-entered on the lease-owning thread, pkg/ui defers shell destruction until the final matching lease is released.
+5. If close is attempted from a disallowed thread, pkg/ui preserves its existing wrong-thread behavior.
+6. Release is exactly-once and owner-thread-affine. Invalid, stale, duplicate and wrong-thread release attempts do not consume a valid lease.
+7. The final release drains the underlying host-table borrow and may synchronously complete deferred close. The caller must not touch the host or HWND afterward.
+8. No second message pump is introduced. Existing `Window.poll` remains the callback/message pump.
+9. The API does not promise scene-level composition, clipping, transforms, or DirectComposition/D3D12 texture interop.
+
+## Adapter integration
+
+The adapter stores the opaque lease alongside its WebView2 view state from before asynchronous environment creation until after:
+- pending callbacks have been cancelled/drained or completed;
+- parent subclass and WebView2 event handlers have been removed;
+- controller `Close()` has completed;
+- controller, CoreWebView2 and environment COM references have been released.
+
+Only then does it call the lease release function. The adapter must not fall back to the old HWND resolver if lease acquisition is unavailable; it returns a typed host-contract-unavailable error instead.
+
+The lease remains held while asynchronous callbacks are outstanding. A callback that observes a closing view must not touch the parent or controller and must release only its own callback context; the owning UI-thread close path performs final COM teardown and lease release.
+
+## Test matrix
+
+### Static / compile-time checks
+- C and C++ consumers include the public header without C++-only types.
+- Fixed-width ABI types and enum values are stable; no HWND, COM pointer, C++ class or STL type crosses the Blood-language FFI surface.
+- Windows-only declarations are guarded and non-Windows builds remain unchanged.
+- Exported symbols are present in the Windows pkg/ui library and declared in its public native header.
+- The production adapter contains no reference to `blood_win_hwnd_for_host` or `ui_win_hwnd_for_host`.
+- The adapter does not cast `Window.host_handle()` to HWND.
+- Every successful acquire path has exactly one release path, including allocation failure and async initialization failure.
+
+### Deterministic native pkg/ui tests
+- zero, malformed, stale-generation, already-closing and headless host tokens;
+- valid lease returns an HWND in the current process and the expected owner thread;
+- acquire from a foreign thread is rejected;
+- release from a foreign thread is rejected without consuming the lease;
+- duplicate release and unknown lease tokens are rejected;
+- two or more simultaneous leases require all releases before deferred close completes;
+- HWND remains live while a lease is held;
+- close called re-entrantly while leased is deferred; final release completes destruction exactly once;
+- repeated acquire/release and acquire/close/release cycles, including allocation-failure injection;
+- generation reuse cannot make an old lease valid for a new host;
+- no leaked host-table borrow or lease record after every failure path.
+
+### Blood-driven WebView2 integration tests
+- real `Window.host_handle()` lease acquire and WebView2 attach on the same STA;
+- asynchronous environment pending while a lease is held;
+- close requested during environment creation, with parent HWND remaining alive until controller teardown and lease release;
+- controller creation failure and environment creation failure both release the lease exactly once;
+- successful navigation, resize, DPI change, visibility and detach;
+- multiple views/leases on one parent and repeated attach/detach stress;
+- parent close after detach, with no callback touching a dead HWND;
+- pending callback count and lease count return to zero on every terminal path.
+
+Tests must be split between deterministic hidden/native host tests and a separate visible desktop suite. Avoid network navigation; use local HTML and bounded waits. Do not infer pixel correctness from HWND visibility or bounds checks.
+
+## Compatibility and release gate
+
+M1 cannot be marked complete against Blood 0.0.29 until the lease API is implemented in `anomalyco/blood`, released or pinned to an immutable upstream commit, and exercised by this repository's Windows CI using the real `pkg/ui` implementation. A test-only provider or a local shim around the old internal resolver is useful for adapter unit tests but is not evidence that the public contract exists.
+
+If upstream Blood does not accept or expose this API, the project must either pin and maintain an explicit Blood fork/patch (with the maintenance cost documented) or leave attached mode experimental. It must not silently ship the internal resolver as if it were stable.
