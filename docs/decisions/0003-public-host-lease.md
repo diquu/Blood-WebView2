@@ -62,13 +62,13 @@ No caller may retain the HWND after release. The host owns and destroys the HWND
 
 ## Adapter integration
 
-The adapter stores the opaque lease alongside its WebView2 view state from before asynchronous environment creation until after:
-- pending callbacks have been cancelled/drained or completed;
-- parent subclass and WebView2 event handlers have been removed;
+The adapter stores the opaque lease alongside its WebView2 view state from before asynchronous environment creation until the view is closing and:
+- the parent subclass and WebView2 event handlers have been removed;
 - controller `Close()` has completed;
-- controller, CoreWebView2 and environment COM references have been released.
+- controller, CoreWebView2 and environment COM references have been released;
+- every callback that can access the parent/controller is either completed or guaranteed to observe `closing` and return without dereferencing host-owned state.
 
-Only then does it call the lease release function. The adapter must not fall back to the old HWND resolver if lease acquisition is unavailable; it returns a typed host-contract-unavailable error instead.
+Only then does it call the lease release function. A callback context may remain retained after release, but it must be inert and must not access the parent HWND, controller, or lease. The parent-close-during-async-attach integration test validates this ordering. The adapter must not fall back to the old HWND resolver if lease acquisition is unavailable; it returns a typed host-contract-unavailable error instead.
 
 The lease remains held for every callback path that may dereference the parent HWND. The close path first marks the view closing, removes the parent subclass and event handlers, closes the controller, and releases the COM references. Every late callback must test the closing state before touching the parent/controller and become inert once closing begins. Callback contexts may outlive the lease only if that invariant is proven and tested; they must not dereference the HWND or host after lease release. The implementation must not release the lease while any callback can still touch the host.
 
