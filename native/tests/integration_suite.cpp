@@ -340,15 +340,15 @@ private:
         record("Page-to-host message delivery from ExecuteScript", received);
 
         const std::size_t json_before = messages_.size();
-        const bool json_sent = SUCCEEDED(webview_->PostWebMessageAsJson(L"{\"kind\":\"json\",\"value\":27}"));
         std::wstring json_script_result;
         const bool json_response_script = execute_script(
             L"window.chrome.webview.addEventListener('message',e=>{"
             L"if(typeof e.data==='object' && e.data.kind==='json'){"
             L"window.chrome.webview.postMessage('json:'+String(e.data.value));}});"
             L"true", json_script_result);
-        const bool json_roundtrip = json_sent && json_response_script &&
-            wait_for_message(json_before, L"json:27");
+        const bool json_sent = json_response_script &&
+            SUCCEEDED(webview_->PostWebMessageAsJson(L"{\\\"kind\\\":\\\"json\\\",\\\"value\\\":27}"));
+        const bool json_roundtrip = json_sent && wait_for_message(json_before, L"json:27");
         record("JSON object host-to-page message and typed page response", json_roundtrip);
 
         bool source_available = !last_message_source_.empty();
