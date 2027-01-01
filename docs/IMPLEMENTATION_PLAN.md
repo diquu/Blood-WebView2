@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. This does not make the current binding API stable or establish a supported public pkg/ui HWND contract. No performance guarantee is implied.
+Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. M1 is in progress on a separate branch; its central acceptance gate depends on a public host-lease API being implemented by upstream Blood `pkg/ui`. No performance guarantee is implied.
 
 ## M0 — Feasibility spike
 
@@ -17,49 +17,61 @@ Completed evidence:
 - Validated the host token, live HWND, process and owner thread; rejected zero/stale/headless tokens, MTA calls and wrong-thread operations.
 - Created the environment and controller asynchronously on the pkg/ui STA. The parent HWND remains caller-owned; the adapter owns only WebView2 COM references.
 - Added a parent HWND subclass that tracks WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED, keeping a bounded inset child rectangle aligned with the client area. An explicit WM_DPICHANGED test and repeated pkg/ui attach/resize/detach cycles pass.
-- Proved that Window.poll services WebView2 callbacks on the existing UI message pump. No second message loop or second top-level host is created for attached mode.
+- Proved that Window.poll services WebView2 callbacks on the existing pkg/ui loop. The attached adapter starts no second message pump.
 - Proved cancellation while environment creation is pending, callback drain, wrong-thread close rejection, navigation completion, and detach-before-Window.close().
 - Ran the standalone native runtime suite and the pkg/ui attachment suite from the Blood integration executable.
-- Recorded the actual WebView2 Runtime version in CI and uploaded the executable and test log as an Actions artifact.
 
-**Verified CI:** [run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit b929f9b2f3003b58bb7c9a03a1c6e27b2775e3ab. Result: **44 native assertions + 13 pkg/ui assertions = 57 passed, 0 failed**.
+**Verified CI:** [run 53072909123](https://github.com/diquu/Blood-WebView2/actions/runs/53072909123), commit `4dea3bd136987e66aab115032fc640630d199866`. Result: **44 native assertions + 13 pkg/ui assertions = 57 passed, 0 failed**.
 
 **M0 boundaries that remain explicit:**
-- The HWND resolver is an internal symbol in pinned Blood 0.0.29. It must be replaced by a supported, lifetime-safe public pkg/ui host contract before claiming general compatibility with future Blood releases.
+- The HWND resolver is an internal symbol in pinned Blood 0.0.29. It must be replaced by a supported, lifetime-safe public pkg/ui host contract before the integration can be treated as stable.
 - The child HWND is a separate native surface. This is a rectangular host attachment, not integration into the retained DirectComposition/D3D12 scene; clipping, transforms, arbitrary z-order composition and scene hit-testing are not solved.
 - CI verifies parent/controller visibility state, bounds, navigation and lifecycle. It does not yet provide pixel-level screenshot assertions or interactive keyboard/focus/accessibility coverage.
 - Callback-drain counters and repeated lifecycle tests passed; a dedicated native heap/COM leak sanitizer has not been run.
 
-**Exit criteria:**
-- [x] Reproducible Windows x64 build from a clean checkout.
-- [x] Blood-driven integration test attaches WebView2 to a real pkg/ui-owned HWND.
-- [x] Navigation completes through the existing pkg/ui message pump.
-- [x] Controller teardown leaves parent HWND ownership with pkg/ui; detach occurs before parent close.
-- [x] STA, owner-thread, invalid-host and asynchronous cancellation cases are tested.
-- [x] Dynamic native and pkg/ui integration suites pass on the pinned Windows x64 toolchain.
-- [x] Unverified compatibility and rendering assumptions are documented.
-
-**Do not do in M0:** design a broad convenience API, implement every WebView2 interface, or claim performance superiority.
-
 ## M1 — Core bridge (v0.1)
 
-Scope:
-- Replace the prototype's internal blood_win_hwnd_for_host dependency with a supported, lifetime-safe Windows child-view contract in pkg/ui (or a documented adapter integration boundary).
-- Environment creation options and lifecycle.
-- Controller creation against an existing HWND/host reference.
+**Objective:** replace the internal resolver with a real, supported pkg/ui lease and make the attached controller's ownership and failure paths reusable and auditable.
+
+### Dependency gate: upstream Blood host lease
+
+Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` already provides scoped borrows and deferred same-thread close, but `blood_win_hwnd_for_host` / `ui_win_hwnd_for_host` are implementation details. ADR 0003 specifies the required upstream contract and test matrix.
+
+M1 must not claim completion using a local test double, a renamed private resolver, or an unpinned patch. The supported options are:
+1. consume a released upstream Blood API; or
+2. explicitly pin and maintain a fork/patch of Blood, with the maintenance and compatibility cost documented.
+
+### Work in this branch
+
+- [x] Inspect the exact Blood 0.0.29 host table, owner-thread checks, and deferred-close semantics.
+- [x] Specify a native Windows host-lease contract, lifetime semantics, error model, and static/dynamic test matrix (ADR 0003).
+- [ ] Obtain an upstream implementation/released API or establish an explicitly maintained Blood fork.
+- [ ] Remove every production adapter reference to `blood_win_hwnd_for_host` and `ui_win_hwnd_for_host`.
+- [ ] Keep the lease held across asynchronous environment/controller creation and all callback lifetimes.
+- [ ] Release the lease only after event/subclass removal, controller close, COM release, and callback drain.
+- [ ] Add deterministic lease tests: stale/headless/closing, wrong-thread acquire/release, duplicate release, multiple leases, deferred close, generation reuse, allocation failure, and stress.
+- [ ] Extend Blood-driven tests for async failure/cancellation, multiple views, close reentrancy, resize/DPI, navigation and repeated teardown.
+- [ ] Add static ABI/export checks and a forbidden-private-symbol check to CI.
+- [ ] Publish the supported Blood revision and compatibility policy.
+
+### Core API after the lease gate
+
+- Environment creation options and deterministic lifetime.
+- Controller creation against a leased existing host.
 - Bounds, visibility, focus and resize.
 - Navigation, reload, stop and current URI.
 - Explicit close/dispose and typed errors.
 - Minimal sample application with clear ownership and failure behavior.
 
-Design constraints:
-- UI-thread affinity is enforced, not merely documented.
-- No raw COM interface pointers escape the adapter.
-- Native handles are opaque and ownership is explicit.
-- Asynchronous completion is represented with the Blood mechanisms supported by the pinned compiler.
-- A child WebView2 HWND must not be presented as scene-composited content.
+### M1 acceptance criteria
 
-Exit criteria: documented core API and lifecycle tests on supported Windows configurations.
+- The adapter no longer links to an internal Blood implementation symbol.
+- The real pkg/ui host reference cannot be destroyed while an attached view or async callback still holds its lease.
+- Stale, headless, closing and wrong-thread cases fail safely.
+- Attach, resize/DPI, navigation and detach tests pass against the actual supported pkg/ui implementation.
+- Static ABI checks and dynamic Windows x64 tests pass.
+- CI proves every successful lease is released exactly once on success and all failure paths.
+- Supported Blood revision, compatibility and known rendering limits are documented.
 
 ## M2 — Script and messaging (v0.2)
 
@@ -114,10 +126,3 @@ Requirements:
 - Reproducible benchmark report.
 - License selected and added by repository owner.
 - Release artifacts and installation instructions.
-
-## Suggested issue order
-
-1. M1: replace the internal HWND resolver with a supported pkg/ui host contract.
-2. M1: design and implement the reusable Blood environment/controller API.
-3. M2: add script and messaging APIs.
-4. M3: establish benchmark baseline and optimize measured hot paths.
