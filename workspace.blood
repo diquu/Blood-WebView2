@@ -1,0 +1,7 @@
+Workspace {
+    members: [
+        "examples/minimal",
+        "tests/integration",
+        ".blood-upstream/pkg/ui",
+    ]
+}
