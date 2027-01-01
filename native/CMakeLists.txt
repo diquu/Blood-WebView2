@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(BloodWebView2 LANGUAGES C CXX)
 
+option(BLOOD_WEBVIEW2_ENABLE_TEST_HOOKS "Enable deterministic failure injection hooks for CI tests" OFF)
+
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Blood WebView2 currently supports Windows x64 only.")
 endif()
@@ -52,6 +54,10 @@ foreach(target IN ITEMS blood_webview2 blood_webview2_ui blood_webview2_tests)
     CXX_EXTENSIONS OFF
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endforeach()
+
+if(BLOOD_WEBVIEW2_ENABLE_TEST_HOOKS)
+  target_compile_definitions(blood_webview2_ui PRIVATE BLOOD_WEBVIEW2_TESTING=1)
+endif()
 
 # Blood deliberately restricts lib_dirs to paths inside each package.
 # The standalone example gets only the base adapter. Integration links all three archives.
