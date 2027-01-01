@@ -4,7 +4,7 @@
 
 Blood WebView2 is a Windows x64 project for embedding Microsoft's WebView2 control in Blood applications through a narrow C ABI adapter.
 
-> **Status: pre-alpha. M0 feasibility is complete for the pinned Windows x64 proof of concept. M1 is in progress and blocked on a supported upstream pkg/ui host-lease API.** The current M0 attached prototype still uses an internal Blood 0.0.29 HWND resolver; it is not a stable public integration contract.
+ > **Status: pre-alpha. M0 feasibility is complete. M1 is in progress using a maintained, version-pinned source patch for Blood 0.0.29.** The patch adds a public Windows-only `pkg/ui` host lease backed by the real `UiHostTable` borrow mechanism. It is not an upstream release and must be rebuilt/tested against the pinned source revision in CI.
 
 ## Current examples
 
@@ -18,12 +18,12 @@ The standalone example is in [examples/minimal](examples/minimal/):
 The separate [integration package](tests/integration/) proves the embedded M0 path:
 
 - Blood opens a real ui.Window in SurfaceMode.Standard and passes its opaque Window.host_handle() token to the adapter.
-- The M0 adapter resolves that token using Blood 0.0.29's internal blood_win_hwnd_for_host helper. The token is never cast to HWND.
+- The M1 adapter acquires a public Windows-only `pkg/ui` host lease from the maintained Blood source patch. The lease pins the shell while WebView2 callbacks may access the parent HWND; the opaque token is never cast to HWND.
 - WebView2 creates a child controller on the existing pkg/ui STA. A parent-window subclass updates child bounds on WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED.
 - The test pumps only through Window.poll; the adapter creates no second message loop or top-level host for this mode.
 - The view is explicitly detached before Window.close().
 
-This proves a bounded rectangular child-HWND integration. It does **not** make WebView2 part of Blood's DirectComposition/D3D12 retained scene: arbitrary transforms, clipping, scene hit-testing and texture composition remain out of scope. The internal HWND resolver is a feasibility dependency, not a supported public pkg/ui API.
+This proves a bounded rectangular child-HWND integration. It does **not** make WebView2 part of Blood's DirectComposition/D3D12 retained scene: arbitrary transforms, clipping, scene hit-testing and texture composition remain out of scope. The lease API is supplied by the repository-maintained patch in [patches](patches/README.md), pinned to Blood commit `e81cbcb1b714fe58b5f7105029795fb684385674`.
 
 ## Build through GitHub Actions
 
@@ -56,7 +56,7 @@ Blood owns application-level orchestration. The native adapter owns Win32 and CO
 ## Milestones
 
 1. **M0 — Feasibility:** complete for the pinned Windows x64 proof of concept; Blood FFI, STA integration, a real pkg/ui host, child placement, navigation and teardown are exercised in CI.
-2. **M1 — Core:** in progress; ADR 0003 specifies the required pkg/ui host lease. M1 cannot pass until the real upstream lease implementation is pinned and tested.
+2. **M1 — Core:** in progress; a pinned patch adds the host lease to the real Blood `pkg/ui` source, and Windows CI now builds against that patched package. M1 remains open until the full dynamic lifecycle and failure-path matrix passes.
 3. **M2 — Messaging:** script execution, JSON messages and event registration/removal.
 4. **M3 — Performance:** benchmark suite, allocation/copy audit, batching and lifecycle stress tests.
 5. **M4 — Extended API:** profiles, permissions, downloads and local content where supported.
@@ -72,7 +72,7 @@ Performance claims require reproducible benchmarks against a C++ WebView2 host u
 
 The Blood package at [tests/integration](tests/integration/) runs both the standalone native runtime matrix and the attached pkg/ui host proof. M0's latest verified Windows x64 run is [Actions run 53072909123](https://github.com/diquu/Blood-WebView2/actions/runs/53072909123), commit `4dea3bd136987e66aab115032fc640630d199866`.
 
-The run passed **44 native WebView2 assertions and 13 pkg/ui attachment assertions (57 total)**. M1 adds a separate acceptance gate for static ABI/export checks and dynamic lease lifetime tests against the actual supported pkg/ui implementation. A local fake provider or wrapper around the old resolver does not satisfy that gate.
+The run passed **44 native WebView2 assertions and 13 pkg/ui attachment assertions (57 total)**. M1 adds static C/C++ ABI checks and dynamic lease tests against the actual pinned `pkg/ui` source after applying the maintained patch. A fake provider or wrapper around the old resolver does not satisfy that gate.
 
 This is not yet interactive UI automation. Keyboard traversal, focus behavior, accessibility, popup/new-window and pixel-level rendering checks remain separate coverage.
 
@@ -82,7 +82,7 @@ Web content is untrusted input. Message handlers, navigation, permissions, downl
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The next compatibility dependency is a supported, lifetime-safe Windows child-view host lease in upstream Blood pkg/ui. See ADR 0003 for the required contract and tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md). The current compatibility policy is a minimal patch against one immutable Blood source revision. See [patch maintenance notes](patches/README.md) and ADR 0003 for the contract and tests.
 
 ## License
 
