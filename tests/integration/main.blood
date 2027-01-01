@@ -1,0 +1,17 @@
+namespace integration
+
+extern service WebView2Integration {
+    @target(os: "windows")
+    fn run() -> i32 = "bw2_run_integration_tests"
+}
+
+pub fn main() -> u8 needs { WebView2Integration } {
+    if !(std.os.target() is .Windows) {
+        return 10u8
+    }
+    if WebView2Integration.run() == 0i32 {
+        0u8
+    } else {
+        1u8
+    }
+}
