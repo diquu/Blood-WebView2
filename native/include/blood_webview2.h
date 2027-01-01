@@ -45,6 +45,9 @@ int32_t bw2_ui_pending_callbacks(void);
 void bw2_ui_test_record(uint32_t test_id, int32_t passed);
 int32_t bw2_ui_host_is_live(uint64_t host_token);
 int32_t bw2_ui_test_host_lease_contract(uint64_t host_token);
+int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_lease);
+int32_t bw2_ui_test_lease_is_live(uint64_t lease);
+int32_t bw2_ui_test_lease_release(uint64_t lease);
 
 #ifdef __cplusplus
 }
