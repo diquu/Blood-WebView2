@@ -47,7 +47,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         ui.SurfaceMode.Headless {},
     )
     let headless_token = if headless_window.is_open() { headless_window.host_handle() } else { 0u64 }
-    let headless_view = 0u64
+    let headless_view = 0xABCDu64
     let headless_expected_error = if headless_token == 0u64 { 1i32 } else { 5i32 }
     let headless_rejected = WebView2Ui.view_create(headless_token, mut headless_view) == headless_expected_error
         && headless_view == 0u64
@@ -81,9 +81,9 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
 
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
-    let invalid_view = 0u64
+    let invalid_view = 0xABCDu64
     let invalid_token_rejected = WebView2Ui.view_create(0u64, mut invalid_view) == 1i32 && invalid_view == 0u64
-    let stale_view = 0u64
+    let stale_view = 0xABCDu64
     let stale_token_rejected = WebView2Ui.view_create(0xFFFF_FFFF_FFFF_FFFFu64, mut stale_view) == 5i32 && stale_view == 0u64
     let foreign_thread_rejected = WebView2Integration.wrong_thread_probe(host_token) == 0i32
         && WebView2Integration.reject_mta(host_token) == 0i32
