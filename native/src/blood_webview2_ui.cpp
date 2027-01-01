@@ -389,3 +389,9 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
     std::printf("[pkg/ui %s] %s\\n", passed ? "PASS" : "FAIL", labels[test_id]);
     std::fflush(stdout);
 }
+
+extern "C" int32_t bw2_ui_host_is_live(uint64_t host_token) {
+    if (host_token == 0) return 0;
+    HWND hwnd = static_cast<HWND>(blood_win_hwnd_for_host(host_token));
+    return hwnd && IsWindow(hwnd) ? 1 : 0;
+}
