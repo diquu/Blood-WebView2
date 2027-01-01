@@ -1,6 +1,6 @@
 # Decision 0003: Public Windows pkg/ui host lease for native child views
 
-- Status: Accepted for the maintained downstream Blood 0.0.29 patch; M1 acceptance still requires the full Windows CI matrix
+- Status: Accepted for the maintained downstream Blood 0.0.29 patch; M1 Windows x64 acceptance verified in CI
 - Date: 2027-01-01
 - Scope: Windows x64, Blood 0.0.29 at upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`
 
@@ -111,8 +111,8 @@ Blood 0.0.29 already has host-table unit tests for generation/ABA fencing (inclu
 
 Tests must be split between deterministic hidden/native host tests and a separate visible desktop suite. Avoid network navigation; use local HTML and bounded waits. Do not infer pixel correctness from HWND visibility or bounds checks.
 
-## Compatibility and release gate
+## Compatibility and release policy
 
-M1 cannot be marked complete against Blood 0.0.29 until the lease API is implemented in `anomalyco/blood`, released or pinned to an immutable upstream commit, and exercised by this repository's Windows CI using the real `pkg/ui` implementation. A test-only provider or a local shim around the old internal resolver is useful for adapter unit tests but is not evidence that the public contract exists.
+M1 is accepted for the explicitly maintained downstream patch against Blood 0.0.29 commit `e81cbcb1b714fe58b5f7105029795fb684385674`. The complete static/dynamic Windows x64 matrix passed in [CI run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917): 44 native and 19 pkg/ui assertions, 63 total, 0 failures. The workflow builds the actual patched `pkg/ui` source; it does not use a fake provider or a shim around the old internal resolver.
 
-If upstream Blood does not accept or expose this API, the project must either pin and maintain an explicit Blood fork/patch (with the maintenance cost documented) or leave attached mode experimental. It must not silently ship the internal resolver as if it were stable.
+This is not an upstream Blood API or a compatibility promise from the Blood maintainers. The project owns the patch maintenance cost: every Blood version change requires reviewing host-table generation, borrow/deferred-close semantics, Windows shell ownership and the full test matrix before changing the pin. If the patch cannot be maintained or an equivalent upstream API is adopted, compare semantics and tests before replacing it. Never silently fall back to the private HWND resolver.
