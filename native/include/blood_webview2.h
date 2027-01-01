@@ -46,6 +46,7 @@ void bw2_ui_test_record(uint32_t test_id, int32_t passed);
 int32_t bw2_ui_host_is_live(uint64_t host_token);
 int32_t bw2_ui_test_host_lease_contract(uint64_t host_token);
 int32_t bw2_ui_test_host_lease_status(uint64_t host_token);
+int32_t bw2_ui_test_host_token_same_slot(uint64_t old_token, uint64_t new_token);
 int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_lease);
 int32_t bw2_ui_test_lease_is_live(uint64_t lease);
 int32_t bw2_ui_test_lease_release(uint64_t lease);
