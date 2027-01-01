@@ -37,6 +37,14 @@ jobs:
           Expand-Archive -Path $archive -DestinationPath $sdk -Force
           "WEBVIEW2_SDK_DIR=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Install WebView2 Evergreen Runtime
+        shell: pwsh
+        run: |
+          $bootstrapper = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebView2Setup.exe"
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $bootstrapper
+          $process = Start-Process -FilePath $bootstrapper -ArgumentList "/silent", "/install" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "WebView2 Runtime installation failed: $($process.ExitCode)" }
+
       - name: Configure native adapter
         shell: pwsh
         run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
@@ -44,20 +52,50 @@ jobs:
       - name: Build native adapter
         run: cmake --build native/build --config Release
 
-      - name: Build Blood example
+      - name: Check and build Blood example
         shell: pwsh
         run: |
           Push-Location examples/minimal
           try {
+            blood check
+            if ($LASTEXITCODE -ne 0) { throw "Blood example check failed." }
             blood build main -o blood-webview2.exe
+            if ($LASTEXITCODE -ne 0) { throw "Blood example build failed." }
           } finally {
             Pop-Location
           }
 
-      - name: Upload example executable
+      - name: Build dynamic integration test runner
+        shell: pwsh
+        run: |
+          Push-Location tests/integration
+          try {
+            blood check
+            if ($LASTEXITCODE -ne 0) { throw "Integration test package check failed." }
+            blood build integration.main -o blood-webview2-integration.exe
+            if ($LASTEXITCODE -ne 0) { throw "Integration test runner build failed." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Run dynamic WebView2 integration suite
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          Push-Location tests/integration
+          try {
+            & .\blood-webview2-integration.exe
+            if ($LASTEXITCODE -ne 0) { throw "Dynamic WebView2 integration suite failed with exit code $LASTEXITCODE." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload Windows binaries
         uses: actions/upload-artifact@v4
         with:
           name: blood-webview2-windows-x64
-          path: examples/minimal/blood-webview2.exe
+          path: |
+            examples/minimal/blood-webview2.exe
+            tests/integration/blood-webview2-integration.exe
           if-no-files-found: error
           retention-days: 14
