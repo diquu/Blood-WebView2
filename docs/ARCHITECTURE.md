@@ -93,7 +93,7 @@ Avoid exposing C++ classes, templates, exceptions, STL types or COM interfaces t
 
 ## Window integration
 
-The controller needs a valid parent HWND and bounds. M0 must verify the exact supported Blood window API and handle extraction. A native C++ sample host may be used to isolate WebView2 correctness, but the end-to-end milestone is not complete until the Blood application can supply or host the actual parent window.
+The controller needs a valid parent HWND and bounds. In the pinned Blood 0.0.29 Windows `pkg/ui` implementation, `Window.host_handle()` is an opaque generation-tagged `UiHostTable` token, not an HWND; the actual HWND and owner thread live privately in `WinShell` inside `pkg/ui/win/shell_win.c`. The token must never be cast to HWND. No supported public HWND accessor or child-view attachment contract is exposed by this pinned package. See [Decision 0002](decisions/0002-pkg-ui-hwnd-bridge.md) for the required narrow Windows-only bridge and the DirectComposition/child-HWND composition caveat. The green CI integration suite currently validates only an independent native test HWND. M0 is not complete until a real `pkg/ui` window can host and correctly lay out WebView2 without a competing message pump.
 
 ## Security boundaries
 
