@@ -306,7 +306,7 @@ private:
         if (document_title) CoTaskMemFree(document_title);
         record("Read browser process ID, source URI and document title", metadata_ok);
 
-        struct ScriptCase { const wchar_t* name; const wchar_t* script; const wchar_t* expected; };
+        struct ScriptCase { const char* name; const wchar_t* script; const wchar_t* expected; };
         const ScriptCase cases[] = {
             { "document title", L"document.title", L"\"Blood WebView2 test\"" },
             { "DOM text", L"document.getElementById('app').textContent", L"\"ready\"" },
