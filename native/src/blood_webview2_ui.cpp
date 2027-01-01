@@ -631,7 +631,7 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
         return kComFailure;
     }
     if (blood_ui_win_host_lease_release(second) != BLOOD_UI_WIN_HOST_LEASE_OK ||
-        !IsWindow(static_cast<HWND>(first_hwnd))) return kComFailure;
+        bw2_ui_host_is_live(host_token) != 1) return kComFailure;
 
     // Repeated acquire/release exercises registry insertion/removal and host-table
     // borrower accounting without retaining any HWND beyond its matching lease.
@@ -641,10 +641,13 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
         uint32_t stress_tid = 0;
         if (blood_ui_win_host_lease_acquire(
                 host_token, &stress_lease, &stress_hwnd, &stress_tid)
-                != BLOOD_UI_WIN_HOST_LEASE_OK ||
-            !stress_hwnd || stress_tid != GetCurrentThreadId() ||
-            blood_ui_win_host_lease_release(stress_lease)
                 != BLOOD_UI_WIN_HOST_LEASE_OK) return kComFailure;
+        if (!stress_hwnd || stress_tid != GetCurrentThreadId()) {
+            (void)blood_ui_win_host_lease_release(stress_lease);
+            return kComFailure;
+        }
+        if (blood_ui_win_host_lease_release(stress_lease)
+            != BLOOD_UI_WIN_HOST_LEASE_OK) return kComFailure;
     }
 
     BloodUiWinHostLease stale = 0;
