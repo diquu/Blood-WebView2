@@ -127,13 +127,13 @@ extern "C" int32_t bw2_run_demo(void) {
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [hwnd, &host](HRESULT controller_result, ICoreWebView2Controller* controller) -> HRESULT {
                             if (FAILED(controller_result) || !controller) {
-                                close_window_when_ready(hwnd, host);
+                                finish_initialization(hwnd, host, true);
                                 return S_OK;
                             }
 
                             host.controller = controller;
                             if (FAILED(host.controller->get_CoreWebView2(&host.webview)) || !host.webview) {
-                                close_window_when_ready(hwnd, host);
+                                finish_initialization(hwnd, host, true);
                                 return S_OK;
                             }
 
@@ -157,10 +157,10 @@ extern "C" int32_t bw2_run_demo(void) {
                                 SetWindowTextW(hwnd, L"Blood WebView2 — initialization error");
                             }
                             host.controller->put_IsVisible(TRUE);
-                            close_window_when_ready(hwnd, host);
+                            finish_initialization(hwnd, host, false);
                             return S_OK;
                         }).Get());
-                if (FAILED(controller_hr)) close_window_when_ready(hwnd, host);
+                if (FAILED(controller_hr)) finish_initialization(hwnd, host, true);
                 return S_OK;
             }).Get());
 
