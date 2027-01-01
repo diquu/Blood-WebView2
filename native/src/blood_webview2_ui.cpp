@@ -614,6 +614,20 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
 }
 
 
+extern "C" int32_t bw2_ui_test_host_lease_status(uint64_t host_token) try {
+    BloodUiWinHostLease lease = 0;
+    void* hwnd = nullptr;
+    uint32_t owner_thread = 0;
+    const auto result = blood_ui_win_host_lease_acquire(
+        host_token, &lease, &hwnd, &owner_thread);
+    if (result == BLOOD_UI_WIN_HOST_LEASE_OK) {
+        (void)blood_ui_win_host_lease_release(lease);
+    }
+    return static_cast<int32_t>(result);
+} catch (...) {
+    return static_cast<int32_t>(BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY);
+}
+
 extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_lease) try {
     if (!out_lease) return kInvalidArgument;
     *out_lease = 0;
