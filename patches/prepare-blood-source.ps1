@@ -2,7 +2,6 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $bloodDir = Join-Path $repoRoot ".blood-upstream"
 $revision = "e81cbcb1b714fe58b5f7105029795fb684385674"
-$patch = Join-Path $repoRoot "patches/blood-0.0.29-host-lease.patch"
 
 if (Test-Path $bloodDir) {
     Remove-Item -Recurse -Force $bloodDir
@@ -22,9 +21,7 @@ if ($LASTEXITCODE -ne 0 -or $actual -ne $revision) {
     throw "Blood source revision mismatch: expected $revision, got $actual"
 }
 
-git -C $bloodDir apply --check $patch
-if ($LASTEXITCODE -ne 0) { throw "Pinned Blood host-lease patch does not apply cleanly." }
-git -C $bloodDir apply --whitespace=error $patch
+& (Join-Path $PSScriptRoot "apply-blood-host-lease.ps1") -BloodSourceRoot $bloodDir
 if ($LASTEXITCODE -ne 0) { throw "Applying the pinned Blood host-lease patch failed." }
 
 # The app workspace is the only workspace for this CI checkout. The upstream
@@ -41,6 +38,6 @@ if (!(Test-Path $patchedHeader) -or !(Select-String -Quiet -Path $patchedSource 
 }
 
 "Blood source: $revision"
-"Blood patch: $patch"
+"Blood patch: patches/apply-blood-host-lease.ps1"
 "Patched pkg/ui: $patchedHeader"
 "BLOOD_UI_SOURCE_DIR=$($bloodDir.Replace('\','/'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
