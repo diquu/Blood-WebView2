@@ -164,7 +164,7 @@ private:
         if (ok) {
             LPWSTR runtime_version = nullptr;
             if (SUCCEEDED(environment_->get_BrowserVersionString(&runtime_version)) && runtime_version) {
-                std::printf("WebView2 Runtime: %ls\\n", runtime_version);
+                std::printf("WebView2 Runtime: %ls\n", runtime_version);
                 CoTaskMemFree(runtime_version);
             }
         }
