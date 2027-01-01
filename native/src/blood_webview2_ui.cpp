@@ -608,6 +608,46 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
     return kComFailure;
 }
 
+
+extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_lease) try {
+    if (!out_lease) return kInvalidArgument;
+    *out_lease = 0;
+    BloodUiWinHostLease lease = 0;
+    void* hwnd = nullptr;
+    uint32_t owner_thread = 0;
+    const auto result = blood_ui_win_host_lease_acquire(
+        host_token, &lease, &hwnd, &owner_thread);
+    if (result == BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD) return kWrongThread;
+    if (result == BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY) return kComFailure;
+    if (result != BLOOD_UI_WIN_HOST_LEASE_OK) return kHostUnavailable;
+    if (!hwnd || owner_thread != GetCurrentThreadId()) {
+        (void)blood_ui_win_host_lease_release(lease);
+        return kHostUnavailable;
+    }
+    *out_lease = lease;
+    return kOk;
+} catch (...) {
+    return kComFailure;
+}
+
+extern "C" int32_t bw2_ui_test_lease_is_live(uint64_t lease) try {
+    if (lease == 0) return 0;
+    // The lease API is owner-thread-affine. Its registry keeps the HWND borrowed.
+    // This probe is test-only and never returns the raw HWND through Blood FFI.
+    return blood_ui_win_host_lease_test_is_live(lease) ? 1 : 0;
+} catch (...) {
+    return 0;
+}
+
+extern "C" int32_t bw2_ui_test_lease_release(uint64_t lease) try {
+    const auto result = blood_ui_win_host_lease_release(lease);
+    if (result == BLOOD_UI_WIN_HOST_LEASE_OK) return kOk;
+    if (result == BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD) return kWrongThread;
+    return kInvalidHandle;
+} catch (...) {
+    return kComFailure;
+}
+
 extern "C" int32_t bw2_ui_host_is_live(uint64_t host_token) {
     if (host_token == 0) return 0;
     BloodUiWinHostLease lease = 0;
