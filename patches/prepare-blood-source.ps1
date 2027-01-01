@@ -40,4 +40,4 @@ if (!(Test-Path $patchedHeader) -or !(Select-String -Quiet -Path $patchedSource 
 "Blood source: $revision"
 "Blood patch: patches/apply-blood-host-lease.ps1"
 "Patched pkg/ui: $patchedHeader"
-"BLOOD_UI_SOURCE_DIR=$($bloodDir.Replace('\','/'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+"BLOOD_UI_SOURCE_DIR=$((Join-Path $bloodDir "pkg/ui").Replace('\','/'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
