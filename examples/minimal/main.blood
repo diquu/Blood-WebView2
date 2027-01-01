@@ -1,0 +1,13 @@
+namespace main
+
+extern service WebView2Host {
+    @target(os: "windows")
+    fn run_demo() -> i32 = "bw2_run_demo"
+}
+
+pub fn main() -> i32 needs { WebView2Host } {
+    if !(std.os.target() is .Windows) {
+        return 10
+    }
+    WebView2Host.run_demo()
+}
