@@ -26,7 +26,10 @@ Package {
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
             "bw2_test_ui_reject_headless",
-            "bw2_ui_test_host_lease_contract"
+            "bw2_ui_test_host_lease_contract",
+            "bw2_ui_test_lease_acquire",
+            "bw2_ui_test_lease_is_live",
+            "bw2_ui_test_lease_release"
         ]
         windows: Link {
             lib_dirs: ["vendor/lib"]
