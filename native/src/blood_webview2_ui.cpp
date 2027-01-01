@@ -370,6 +370,23 @@ extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) try {
     return kComFailure;
 }
 
+extern "C" int32_t bw2_ui_view_test_dpi(uint64_t handle) try {
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    if (view->state != kStateReady || !view->controller || !view->parent) return kNotReady;
+    const UINT dpi = GetDpiForWindow(view->parent);
+    if (dpi == 0) return kHostUnavailable;
+    RECT suggested{};
+    if (!GetWindowRect(view->parent, &suggested)) return kHostUnavailable;
+    (void)SendMessageW(
+        view->parent, WM_DPICHANGED, MAKELONG(dpi, dpi),
+        reinterpret_cast<LPARAM>(&suggested));
+    return bw2_ui_view_verify_bounds(handle);
+} catch (...) {
+    return kComFailure;
+}
+
 extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) try {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
@@ -456,7 +473,9 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "deliver local navigation completion on pkg/ui message pump",
         "reject cross-thread close without destroying controller",
         "detach WebView2 before pkg/ui destroys parent HWND",
-        "headless pkg/ui windows expose no attachable HWND"
+        "headless pkg/ui windows expose no attachable HWND",
+        "WebView2 child bounds remain synchronized through WM_DPICHANGED",
+        "repeated pkg/ui WebView2 attach/resize/detach cycles"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\n", passed ? "PASS" : "FAIL", labels[test_id]);
