@@ -51,6 +51,7 @@ public:
         test_reload_and_navigation_stress();
         test_event_unregistration();
         test_controller_lifecycle_stress();
+        test_environment_lifecycle_stress();
 
         cleanup();
         return finish();
@@ -65,10 +66,16 @@ private:
     ComPtr<ICoreWebView2Controller> controller_;
     ComPtr<ICoreWebView2> webview_;
     EventRegistrationToken navigation_token_{};
+    EventRegistrationToken navigation_starting_token_{};
+    EventRegistrationToken content_loading_token_{};
     EventRegistrationToken message_token_{};
     bool has_navigation_token_ = false;
+    bool has_navigation_starting_token_ = false;
+    bool has_content_loading_token_ = false;
     bool has_message_token_ = false;
     int navigation_count_ = 0;
+    int navigation_starting_count_ = 0;
+    int content_loading_count_ = 0;
     HRESULT navigation_result_ = E_PENDING;
     std::vector<std::wstring> messages_;
     std::wstring last_message_source_;
@@ -191,6 +198,22 @@ private:
                 }).Get(), &navigation_token_);
         has_navigation_token_ = SUCCEEDED(nav_hr);
 
+        const HRESULT starting_hr = webview_->add_NavigationStarting(
+            Callback<ICoreWebView2NavigationStartingEventHandler>(
+                [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs*) -> HRESULT {
+                    ++navigation_starting_count_;
+                    return S_OK;
+                }).Get(), &navigation_starting_token_);
+        has_navigation_starting_token_ = SUCCEEDED(starting_hr);
+
+        const HRESULT content_hr = webview_->add_ContentLoading(
+            Callback<ICoreWebView2ContentLoadingEventHandler>(
+                [this](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
+                    ++content_loading_count_;
+                    return S_OK;
+                }).Get(), &content_loading_token_);
+        has_content_loading_token_ = SUCCEEDED(content_hr);
+
         const HRESULT msg_hr = webview_->add_WebMessageReceived(
             Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                 [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
@@ -214,8 +237,10 @@ private:
                     return S_OK;
                 }).Get(), &message_token_);
         has_message_token_ = SUCCEEDED(msg_hr);
-        record("Register navigation and web-message event handlers", has_navigation_token_ && has_message_token_);
-        return bounds_ok && has_navigation_token_ && has_message_token_;
+        const bool events_ok = has_navigation_token_ && has_navigation_starting_token_ &&
+            has_content_loading_token_ && has_message_token_;
+        record("Register NavigationStarting, ContentLoading, NavigationCompleted and WebMessageReceived", events_ok);
+        return bounds_ok && events_ok;
     }
 
     bool navigate_html(const std::wstring& html, int expected_increment = 1) {
@@ -260,7 +285,13 @@ private:
             L"<script>window.chrome.webview.addEventListener('message',"
             L"e=>window.chrome.webview.postMessage(String(e.data)));</script>"
             L"</body></html>";
-        record("NavigateToString and receive NavigationCompleted", navigate_html(bridge));
+        const int starting_before = navigation_starting_count_;
+        const int content_before = content_loading_count_;
+        const bool first_navigation = navigate_html(bridge);
+        record("NavigateToString and receive NavigationCompleted", first_navigation);
+        record("NavigationStarting and ContentLoading event delivery",
+            first_navigation && navigation_starting_count_ > starting_before &&
+            content_loading_count_ > content_before);
 
         UINT32 browser_pid = 0;
         LPWSTR source = nullptr;
@@ -452,8 +483,16 @@ private:
     void close_controller() {
         if (has_message_token_ && webview_) {
             webview_->remove_WebMessageReceived(message_token_);
-            has_message_token_ = false;
         }
+        has_message_token_ = false;
+        if (has_navigation_starting_token_ && webview_) {
+            webview_->remove_NavigationStarting(navigation_starting_token_);
+        }
+        has_navigation_starting_token_ = false;
+        if (has_content_loading_token_ && webview_) {
+            webview_->remove_ContentLoading(content_loading_token_);
+        }
+        has_content_loading_token_ = false;
         if (has_navigation_token_ && webview_) {
             webview_->remove_NavigationCompleted(navigation_token_);
         }
@@ -515,6 +554,42 @@ private:
             if (!cycles_ok) break;
         }
         record("Four controller create/navigate/close lifecycle cycles on one environment", cycles_ok);
+    }
+
+    void test_environment_lifecycle_stress() {
+        bool cycles_ok = true;
+        for (int i = 0; i < 2; ++i) {
+            close_controller();
+            environment_.Reset();
+            if (!create_environment() || !create_controller_silent()) {
+                cycles_ok = false;
+                break;
+            }
+            EventRegistrationToken token{};
+            const int nav_before = navigation_count_;
+            const HRESULT event_hr = webview_->add_NavigationCompleted(
+                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                        BOOL success = FALSE;
+                        args->get_IsSuccess(&success);
+                        navigation_result_ = success ? S_OK : E_FAIL;
+                        ++navigation_count_;
+                        return S_OK;
+                    }).Get(), &token);
+            const std::wstring html = L"<html><body>environment-cycle-" +
+                std::to_wstring(i) + L"</body></html>";
+            const bool nav_ok = SUCCEEDED(event_hr) &&
+                SUCCEEDED(webview_->NavigateToString(html.c_str())) &&
+                wait_for([this, nav_before] { return navigation_count_ > nav_before; }, 15000) &&
+                SUCCEEDED(navigation_result_);
+            if (SUCCEEDED(event_hr)) webview_->remove_NavigationCompleted(token);
+            close_controller();
+            if (!nav_ok) {
+                cycles_ok = false;
+                break;
+            }
+        }
+        record("Two WebView2 environment create/controller/navigate/dispose cycles", cycles_ok);
     }
 
     void cleanup() {
