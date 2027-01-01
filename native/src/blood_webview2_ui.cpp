@@ -240,13 +240,14 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
     if (handle == 0) handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(g_views_mutex);
-        const auto result = g_views.emplace(handle, view);
-        if (!result.second) {
-            view->closing = true;
-            (void)close_com_objects(*view);
-            return kComFailure;
-        }
-        inserted = true;
+        inserted = g_views.emplace(handle, view).second;
+    }
+    if (!inserted) {
+        // Releasing the lease can synchronously finish a deferred Window.close().
+        // Never run that teardown while holding the adapter's global view registry lock.
+        view->closing = true;
+        (void)close_com_objects(*view);
+        return kComFailure;
     }
 
     g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
