@@ -1,0 +1,52 @@
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Blood
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "blood-install.ps1"
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1" -OutFile $installer
+          & $installer -Version latest -NoPathUpdate
+          if ($LASTEXITCODE -ne 0) { throw "Blood installer failed." }
+          $bloodBin = Join-Path $env:LOCALAPPDATA "Programs/Blood/bin"
+          "$bloodBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8
+          & (Join-Path $bloodBin "blood.exe") --version
+
+      - name: Download pinned WebView2 SDK
+        shell: pwsh
+        run: |
+          $version = "1.0.2903.40"
+          $archive = Join-Path $env:RUNNER_TEMP "webview2.nupkg"
+          $sdk = Join-Path $env:RUNNER_TEMP "webview2-sdk"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$version" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $sdk -Force
+          "WEBVIEW2_SDK_DIR=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Configure native adapter
+        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
+        shell: pwsh
+
+      - name: Build native adapter
+        run: cmake --build native/build --config Release
+
+      - name: Build Blood example
+        shell: pwsh
+        run: |
+          blood build examples/minimal/main -o examples/minimal/blood-webview2.exe
