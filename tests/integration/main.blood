@@ -25,6 +25,8 @@ extern service WebView2Ui {
     @target(os: "windows")
     fn view_verify_bounds(view: u64) -> i32 = "bw2_ui_view_verify_bounds"
     @target(os: "windows")
+    fn view_test_dpi(view: u64) -> i32 = "bw2_ui_view_test_dpi"
+    @target(os: "windows")
     fn view_navigate_smoke(view: u64) -> i32 = "bw2_ui_view_navigate_smoke"
     @target(os: "windows")
     fn view_get_navigation(view: u64, mut out_count: u64, mut out_hresult: i32) -> i32 = "bw2_ui_view_get_navigation"
@@ -145,6 +147,8 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     WebView2Ui.test_record(8u32, if wrong_thread_close_rejected { 1i32 } else { 0i32 })
     let visible = ready && WebView2Ui.view_verify_visible(view) == 0i32
     WebView2Ui.test_record(5u32, if visible { 1i32 } else { 0i32 })
+    let dpi_updated = ready && WebView2Ui.view_test_dpi(view) == 0i32
+    WebView2Ui.test_record(11u32, if dpi_updated { 1i32 } else { 0i32 })
     let resized = ready
     if resized {
         window.set_logical_size(820u32, 560u32)
@@ -177,14 +181,43 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
 
     WebView2Ui.test_record(7u32, if nav_started && navigation_completed { 1i32 } else { 0i32 })
 
-    // Detach/release the WebView2 controller before pkg/ui destroys its HWND.
+    // Detach the primary view, then exercise repeated attach/resize/detach
+    // cycles while the same pkg/ui parent HWND remains alive.
     let close_result = WebView2Ui.view_close(view)
+    let repeated_cycles_ok = close_result == 0i32
+    for _cycle in 0..2u64 {
+        let cycle_view = 0u64
+        let cycle_created = WebView2Ui.view_create(host_token, mut cycle_view) == 0i32 && cycle_view != 0u64
+        if !cycle_created {
+            repeated_cycles_ok = false
+            break
+        }
+        let cycle_ready = false
+        let cycle_state = -1i32
+        let cycle_hr = 0i32
+        for _poll in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            if WebView2Ui.view_get_state(cycle_view, mut cycle_state, mut cycle_hr) != 0i32 { break }
+            if cycle_state == 2i32 { cycle_ready = true; break }
+            if cycle_state == 3i32 { break }
+        }
+        let cycle_bounds = cycle_ready
+            && WebView2Ui.view_resize_to_client(cycle_view) == 0i32
+            && WebView2Ui.view_verify_bounds(cycle_view) == 0i32
+        let cycle_close = WebView2Ui.view_close(cycle_view) == 0i32
+        repeated_cycles_ok = repeated_cycles_ok && cycle_ready && cycle_bounds && cycle_close
+            && WebView2Ui.pending_callbacks() == 0i32
+    }
+    WebView2Ui.test_record(12u32, if repeated_cycles_ok { 1i32 } else { 0i32 })
+
+    // The parent remains owned by pkg/ui and is destroyed only after all views detach.
     window.close()
     let host_destroyed = WebView2Ui.host_is_live(host_token) == 0i32
         && WebView2Ui.pending_callbacks() == 0i32
-    WebView2Ui.test_record(9u32, if close_result == 0i32 && host_destroyed { 1i32 } else { 0i32 })
+    WebView2Ui.test_record(9u32, if repeated_cycles_ok && host_destroyed { 1i32 } else { 0i32 })
 
-    if ready && wrong_thread_close_rejected && visible && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && host_destroyed {
+    if ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
