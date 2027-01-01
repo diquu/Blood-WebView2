@@ -852,3 +852,14 @@ extern "C" int32_t bw2_test_ui_reject_mta(uint64_t host_token) {
     return result == BW2_E_NOT_STA && probe.returned_view == 0
         ? BW2_OK : BW2_E_COM_FAILURE;
 }
+
+extern "C" int32_t bw2_test_ui_reject_headless(uint64_t host_token) {
+    if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
+    const HRESULT init_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(init_hr)) return BW2_E_NOT_STA;
+    uint64_t view_handle = 0xABCDu;
+    const int32_t result = bw2_ui_view_create(host_token, &view_handle);
+    CoUninitialize();
+    return result == BW2_E_HOST_UNAVAILABLE && view_handle == 0
+        ? BW2_OK : BW2_E_COM_FAILURE;
+}
