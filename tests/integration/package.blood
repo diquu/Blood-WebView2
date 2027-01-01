@@ -20,6 +20,7 @@ Package {
             "bw2_ui_view_close",
             "bw2_ui_pending_callbacks",
             "bw2_ui_test_record",
+            "bw2_ui_host_is_live",
             "bw2_test_ui_wrong_thread",
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
