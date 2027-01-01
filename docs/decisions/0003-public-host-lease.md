@@ -2,7 +2,7 @@
 
 - Status: Proposed; requires an upstream Blood `pkg/ui` API before M1 can be accepted
 - Date: 2027-01-01
-- Scope: Windows x64, pinned Blood 0.0.29 baseline
+- Scope: Windows x64, Blood 0.0.29 at upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`
 
 ## Context
 
