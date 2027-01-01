@@ -30,6 +30,10 @@ extern service WebView2Ui {
     fn view_close(view: u64) -> i32 = "bw2_ui_view_close"
     @target(os: "windows")
     fn pending_callbacks() -> i32 = "bw2_ui_pending_callbacks"
+    @target(os: "windows")
+    fn test_record(test_id: u32, passed: i32) = "bw2_ui_test_record"
+    @target(os: "windows")
+    fn host_is_live(host_token: u64) -> i32 = "bw2_ui_host_is_live"
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
@@ -51,36 +55,34 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
 
     let host_token = window.host_handle()
     if host_token == 0u64 {
+        WebView2Ui.test_record(0u32, 0i32)
         window.close()
         return 21u8
     }
+    WebView2Ui.test_record(0u32, 1i32)
 
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
     let invalid_view = 0u64
-    if WebView2Ui.view_create(0u64, mut invalid_view) != 1i32 || invalid_view != 0u64 {
-        window.close()
-        return 24u8
-    }
+    let invalid_token_rejected = WebView2Ui.view_create(0u64, mut invalid_view) == 1i32 && invalid_view == 0u64
     let stale_view = 0u64
-    if WebView2Ui.view_create(0xFFFF_FFFF_FFFF_FFFFu64, mut stale_view) != 5i32 || stale_view != 0u64 {
-        window.close()
-        return 25u8
-    }
-    if WebView2Integration.wrong_thread_probe(host_token) != 0i32
-        || WebView2Integration.reject_mta(host_token) != 0i32 {
-        window.close()
-        return 26u8
-    }
+    let stale_token_rejected = WebView2Ui.view_create(0xFFFF_FFFF_FFFF_FFFFu64, mut stale_view) == 5i32 && stale_view == 0u64
+    let foreign_thread_rejected = WebView2Integration.wrong_thread_probe(host_token) == 0i32
+        && WebView2Integration.reject_mta(host_token) == 0i32
+    WebView2Ui.test_record(1u32, if invalid_token_rejected && stale_token_rejected { 1i32 } else { 0i32 })
+    WebView2Ui.test_record(2u32, if foreign_thread_rejected { 1i32 } else { 0i32 })
 
     // Close while environment creation is pending, then keep pumping the pkg/ui
     // loop until its retained async callback context has been released.
     let cancelled_view = 0u64
-    if WebView2Ui.view_create(host_token, mut cancelled_view) != 0i32 || cancelled_view == 0u64 {
+    let cancellation_created = WebView2Ui.view_create(host_token, mut cancelled_view) == 0i32 && cancelled_view != 0u64
+    if !cancellation_created {
+        WebView2Ui.test_record(3u32, 0i32)
         window.close()
         return 27u8
     }
     if WebView2Ui.view_close(cancelled_view) != 0i32 {
+        WebView2Ui.test_record(3u32, 0i32)
         window.close()
         return 28u8
     }
@@ -93,6 +95,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
             break
         }
     }
+    WebView2Ui.test_record(3u32, if cancel_settled { 1i32 } else { 0i32 })
     if !cancel_settled {
         window.close()
         return 29u8
@@ -120,7 +123,10 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         && WebView2Integration.wrong_thread_close(view) == 0i32
         && WebView2Ui.view_get_state(view, mut state, mut native_hr) == 0i32
         && state == 2i32
+    WebView2Ui.test_record(4u32, if ready { 1i32 } else { 0i32 })
+    WebView2Ui.test_record(8u32, if wrong_thread_close_rejected { 1i32 } else { 0i32 })
     let visible = ready && WebView2Ui.view_verify_visible(view) == 0i32
+    WebView2Ui.test_record(5u32, if visible { 1i32 } else { 0i32 })
     let resized = ready
     if resized {
         window.set_logical_size(820u32, 560u32)
@@ -132,6 +138,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     let bounds_updated = resized
         && WebView2Ui.view_resize_to_client(view) == 0i32
         && WebView2Ui.view_verify_bounds(view) == 0i32
+    WebView2Ui.test_record(6u32, if bounds_updated { 1i32 } else { 0i32 })
 
     let nav_started = ready && WebView2Ui.view_navigate_smoke(view) == 0i32
     let navigation_count = 0u64
@@ -151,11 +158,16 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         }
     }
 
+    WebView2Ui.test_record(7u32, if nav_started && navigation_completed { 1i32 } else { 0i32 })
+
     // Detach/release the WebView2 controller before pkg/ui destroys its HWND.
     let close_result = WebView2Ui.view_close(view)
     window.close()
+    let host_destroyed = WebView2Ui.host_is_live(host_token) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+    WebView2Ui.test_record(9u32, if close_result == 0i32 && host_destroyed { 1i32 } else { 0i32 })
 
-    if ready && wrong_thread_close_rejected && visible && bounds_updated && nav_started && navigation_completed && close_result == 0i32 {
+    if ready && wrong_thread_close_rejected && visible && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && host_destroyed {
         0u8
     } else {
         23u8
