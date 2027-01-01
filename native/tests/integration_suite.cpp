@@ -791,36 +791,64 @@ extern "C" int32_t bw2_run_integration_tests(void) {
 namespace {
 struct WrongThreadProbe {
     uint64_t host_token = 0;
+    uint64_t view_handle = 0;
     int32_t result = BW2_E_COM_FAILURE;
     uint64_t returned_view = 0;
+    bool use_mta = false;
+    bool close_view = false;
 };
 
 DWORD WINAPI wrong_thread_probe_proc(void* raw) {
     auto* probe = static_cast<WrongThreadProbe*>(raw);
-    const HRESULT init_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const HRESULT init_hr = CoInitializeEx(
+        nullptr, probe->use_mta ? COINIT_MULTITHREADED : COINIT_APARTMENTTHREADED);
     if (FAILED(init_hr)) {
         probe->result = BW2_E_NOT_STA;
         return 0;
     }
-    probe->result = bw2_ui_view_create(probe->host_token, &probe->returned_view);
+    probe->result = probe->close_view
+        ? bw2_ui_view_close(probe->view_handle)
+        : bw2_ui_view_create(probe->host_token, &probe->returned_view);
     if (probe->returned_view != 0) (void)bw2_ui_view_close(probe->returned_view);
     CoUninitialize();
     return 0;
 }
-} // namespace
 
-extern "C" int32_t bw2_test_ui_wrong_thread(uint64_t host_token) {
-    if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
-    // Static storage keeps the worker context valid even if the bounded wait expires.
-    static WrongThreadProbe probe{};
-    probe.host_token = host_token;
-    probe.result = BW2_E_COM_FAILURE;
-    probe.returned_view = 0;
+int32_t run_wrong_thread_probe(WrongThreadProbe& probe) {
     HANDLE thread = CreateThread(nullptr, 0, wrong_thread_probe_proc, &probe, 0, nullptr);
     if (!thread) return BW2_E_COM_FAILURE;
     const DWORD wait = WaitForSingleObject(thread, 5000);
     CloseHandle(thread);
     if (wait != WAIT_OBJECT_0) return BW2_E_COM_FAILURE;
-    return probe.result == BW2_E_WRONG_THREAD && probe.returned_view == 0
+    return probe.result;
+}
+} // namespace
+
+extern "C" int32_t bw2_test_ui_wrong_thread(uint64_t host_token) {
+    if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
+    static WrongThreadProbe probe{};
+    probe = WrongThreadProbe{host_token};
+    const int32_t result = run_wrong_thread_probe(probe);
+    return result == BW2_E_WRONG_THREAD && probe.returned_view == 0
+        ? BW2_OK : BW2_E_COM_FAILURE;
+}
+
+extern "C" int32_t bw2_test_ui_wrong_thread_close(uint64_t view_handle) {
+    if (view_handle == 0) return BW2_E_INVALID_ARGUMENT;
+    static WrongThreadProbe probe{};
+    probe = WrongThreadProbe{};
+    probe.view_handle = view_handle;
+    probe.close_view = true;
+    const int32_t result = run_wrong_thread_probe(probe);
+    return result == BW2_E_WRONG_THREAD ? BW2_OK : BW2_E_COM_FAILURE;
+}
+
+extern "C" int32_t bw2_test_ui_reject_mta(uint64_t host_token) {
+    if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
+    static WrongThreadProbe probe{};
+    probe = WrongThreadProbe{host_token};
+    probe.use_mta = true;
+    const int32_t result = run_wrong_thread_probe(probe);
+    return result == BW2_E_NOT_STA && probe.returned_view == 0
         ? BW2_OK : BW2_E_COM_FAILURE;
 }
