@@ -258,6 +258,18 @@ private:
             L"</body></html>";
         record("NavigateToString and receive NavigationCompleted", navigate_html(bridge));
 
+        UINT32 browser_pid = 0;
+        LPWSTR source = nullptr;
+        LPWSTR document_title = nullptr;
+        const bool metadata_ok =
+            SUCCEEDED(webview_->get_BrowserProcessId(&browser_pid)) && browser_pid != 0 &&
+            SUCCEEDED(webview_->get_Source(&source)) && source != nullptr &&
+            SUCCEEDED(webview_->get_DocumentTitle(&document_title)) && document_title != nullptr &&
+            std::wstring(document_title) == L"Blood WebView2 test";
+        if (source) CoTaskMemFree(source);
+        if (document_title) CoTaskMemFree(document_title);
+        record("Read browser process ID, source URI and document title", metadata_ok);
+
         struct ScriptCase { const wchar_t* name; const wchar_t* script; const wchar_t* expected; };
         const ScriptCase cases[] = {
             { "document title", L"document.title", L"\"Blood WebView2 test\"" },
@@ -326,6 +338,18 @@ private:
             L"window.chrome.webview.postMessage('page-to-host-dynamic')", script_result);
         const bool received = sent && wait_for_message(before, L"page-to-host-dynamic");
         record("Page-to-host message delivery from ExecuteScript", received);
+
+        const std::size_t json_before = messages_.size();
+        const bool json_sent = SUCCEEDED(webview_->PostWebMessageAsJson(L"{\"kind\":\"json\",\"value\":27}"));
+        std::wstring json_script_result;
+        const bool json_response_script = execute_script(
+            L"window.chrome.webview.addEventListener('message',e=>{"
+            L"if(typeof e.data==='object' && e.data.kind==='json'){"
+            L"window.chrome.webview.postMessage('json:'+String(e.data.value));}});"
+            L"true", json_script_result);
+        const bool json_roundtrip = json_sent && json_response_script &&
+            wait_for_message(json_before, L"json:27");
+        record("JSON object host-to-page message and typed page response", json_roundtrip);
 
         bool source_available = !last_message_source_.empty();
         record("WebMessageReceived exposes message source URI", source_available);
@@ -474,7 +498,7 @@ private:
                         ++navigation_count_;
                         return S_OK;
                     }).Get(), &token);
-            std::wstring html = L"<html><head><title>lifecycle-" +
+                std::wstring html = L"<html><head><title>lifecycle-" +
                 std::to_wstring(i) + L"</title></head><body>iteration</body></html>";
             const bool nav_started = SUCCEEDED(event_hr) &&
                 SUCCEEDED(webview_->NavigateToString(html.c_str()));
