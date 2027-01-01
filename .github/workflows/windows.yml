@@ -67,6 +67,8 @@ jobs:
         run: |
           Push-Location tests/integration
           try {
+            blood pkg lock
+            if ($LASTEXITCODE -ne 0) { throw "Integration package dependency lock failed." }
             blood check
             if ($LASTEXITCODE -ne 0) { throw "Integration test package check failed." }
             blood build integration.main -o blood-webview2-integration.exe
@@ -96,5 +98,6 @@ jobs:
             examples/minimal/blood-webview2.exe
             tests/integration/blood-webview2-integration.exe
             tests/integration/integration-test.log
+            tests/integration/package.lock
           if-no-files-found: error
           retention-days: 14
