@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. M1 is in progress on a separate branch; its central acceptance gate depends on a public host-lease API being implemented by upstream Blood `pkg/ui`. No performance guarantee is implied.
+Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. M1 is in progress on `m1/host-lease-contract`; the project now maintains a small, version-pinned patch against Blood 0.0.29 to add a public Windows host-lease API. No performance guarantee is implied.
 
 ## M0 — Feasibility spike
 
@@ -35,24 +35,24 @@ Completed evidence:
 
 ### Dependency gate: upstream Blood host lease
 
-Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` already provides scoped borrows and deferred same-thread close, but `blood_win_hwnd_for_host` / `ui_win_hwnd_for_host` are implementation details. ADR 0003 specifies the required upstream contract and test matrix.
+Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` provides scoped borrows and deferred same-thread close. The project now maintains a minimal patch against immutable upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`; the patch adds a public C header and owner-thread-affine acquire/release exports backed by that real table. The Windows workflow checks out that exact source, applies the patch with `git apply --check`, and builds the actual `pkg/ui` package as a workspace path dependency.
 
-M1 must not claim completion using a local test double, a renamed private resolver, or an unpinned patch. The supported options are:
-1. consume a released upstream Blood API; or
-2. explicitly pin and maintain a fork/patch of Blood, with the maintenance and compatibility cost documented.
+This is a maintained patch, not an upstream release. The patch must stay minimal, be reviewed against each Blood upgrade, and never silently rebase onto a newer tag. See `patches/README.md` and ADR 0003.
 
 ### Work in this branch
 
 - [x] Inspect the exact Blood 0.0.29 host table, owner-thread checks, and deferred-close semantics.
 - [x] Specify a native Windows host-lease contract, lifetime semantics, error model, and static/dynamic test matrix (ADR 0003).
-- [ ] Obtain an upstream implementation/released API or establish an explicitly maintained Blood fork.
-- [ ] Remove every production adapter reference to `blood_win_hwnd_for_host` and `ui_win_hwnd_for_host`.
-- [ ] Keep the lease held across asynchronous environment/controller creation and all callback lifetimes.
-- [ ] Release the lease only after event/subclass removal, controller close, COM release, and callback drain.
-- [ ] Add deterministic lease tests: stale/headless/closing, wrong-thread acquire/release, duplicate release, multiple leases, deferred close, generation reuse, allocation failure, and stress.
-- [ ] Extend Blood-driven tests for async failure/cancellation, multiple views, close reentrancy, resize/DPI, navigation and repeated teardown.
-- [ ] Add static ABI/export checks and a forbidden-private-symbol check to CI.
-- [ ] Publish the supported Blood revision and compatibility policy.
+- [x] Pin the upstream Blood source revision and add a reproducible CI patch-application script.
+- [x] Add the public C header and Windows exports backed by a real `UiHostTable` borrow.
+- [x] Remove the private HWND resolver from the production adapter and package FFI symbol list.
+- [x] Hold the lease from before async environment creation until COM/subclass teardown.
+- [x] Add strict C ABI compile-time assertions and a dynamic multi-lease / wrong-thread / duplicate-release / stale-token test.
+- [ ] Add deferred parent-close while a lease is held, headless lease result, and failure-injection coverage.
+- [ ] Add repeated lease acquire/release stress and verify the host-table borrow/lease registry drains to zero.
+- [ ] Exercise controller/environment failure paths and late callbacks after host close.
+- [ ] Run the full Windows CI suite successfully against the patched real `pkg/ui` package; fix all failures before M1 acceptance.
+- [x] Publish the supported Blood source revision, patch application steps and compatibility policy.
 
 ### Core API after the lease gate
 
