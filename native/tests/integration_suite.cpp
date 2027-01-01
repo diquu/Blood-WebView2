@@ -1,4 +1,5 @@
 #include "blood_webview2.h"
+#include "ui_win_host_lease.h"
 
 #include <windows.h>
 #include <wrl.h>
@@ -859,9 +860,16 @@ extern "C" int32_t bw2_test_ui_reject_headless(uint64_t host_token) {
     if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
     const HRESULT init_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(init_hr)) return BW2_E_NOT_STA;
+    BloodUiWinHostLease lease = 0xABCDu;
+    void* hwnd = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+    uint32_t owner_thread = 99;
+    const auto lease_result = blood_ui_win_host_lease_acquire(
+        host_token, &lease, &hwnd, &owner_thread);
     uint64_t view_handle = 0xABCDu;
-    const int32_t result = bw2_ui_view_create(host_token, &view_handle);
+    const int32_t adapter_result = bw2_ui_view_create(host_token, &view_handle);
     CoUninitialize();
-    return result == BW2_E_HOST_UNAVAILABLE && view_handle == 0
+    return lease_result == BLOOD_UI_WIN_HOST_LEASE_HEADLESS &&
+        lease == 0 && hwnd == nullptr && owner_thread == 0 &&
+        adapter_result == BW2_E_HOST_UNAVAILABLE && view_handle == 0
         ? BW2_OK : BW2_E_COM_FAILURE;
 }
