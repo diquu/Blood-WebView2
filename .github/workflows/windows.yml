@@ -15,8 +15,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install Blood
         shell: pwsh
@@ -40,8 +38,8 @@ jobs:
           "WEBVIEW2_SDK_DIR=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Configure native adapter
-        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
         shell: pwsh
+        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
 
       - name: Build native adapter
         run: cmake --build native/build --config Release
@@ -49,4 +47,9 @@ jobs:
       - name: Build Blood example
         shell: pwsh
         run: |
-          blood build examples/minimal/main -o examples/minimal/blood-webview2.exe
+          Push-Location examples/minimal
+          try {
+            blood build main -o blood-webview2.exe
+          } finally {
+            Pop-Location
+          }
