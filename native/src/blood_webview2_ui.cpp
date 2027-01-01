@@ -274,6 +274,21 @@ extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) {
         ? kOk : kHostUnavailable;
 }
 
+extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) {
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    if (view->closing) return kInvalidHandle;
+    if (view->state != kStateReady || !view->controller) return kNotReady;
+    RECT expected{}, actual{};
+    if (!GetClientRect(view->parent, &expected)) return kHostUnavailable;
+    const HRESULT hr = view->controller->get_Bounds(&actual);
+    if (FAILED(hr)) return kComFailure;
+    return actual.left == expected.left && actual.top == expected.top &&
+        actual.right == expected.right && actual.bottom == expected.bottom
+        ? kOk : kHostUnavailable;
+}
+
 extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
