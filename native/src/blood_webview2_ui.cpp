@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -92,11 +93,11 @@ void close_com_objects(View& view) {
         (void)view.webview->remove_NavigationCompleted(view.navigation_token);
         view.has_navigation_token = false;
     }
-    view.webview.Reset();
     if (view.controller) {
         (void)view.controller->Close();
         view.controller.Reset();
     }
+    view.webview.Reset();
     view.environment.Reset();
 }
 } // namespace
@@ -129,6 +130,7 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
         return kHostUnavailable;
     }
 
+    try {
     auto view = std::make_shared<View>();
     view->parent = parent;
     view->owner_thread = owner_thread;
@@ -225,7 +227,12 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                                 return S_OK;
                             }
                             view->has_navigation_token = true;
-                            (void)view->controller->put_IsVisible(TRUE);
+                            hr = view->controller->put_IsVisible(TRUE);
+                            if (FAILED(hr)) {
+                                fail_view(view, hr);
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
                             view->state = kStateReady;
                             view->error = S_OK;
                             return S_OK;
@@ -250,6 +257,10 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
 
     *out_view = handle;
     return kOk;
+    } catch (...) {
+        *out_view = 0;
+        return kComFailure;
+    }
 }
 
 extern "C" int32_t bw2_ui_view_get_state(
@@ -359,4 +370,9 @@ extern "C" int32_t bw2_ui_view_close(uint64_t handle) {
 
 extern "C" int32_t bw2_ui_pending_callbacks(void) {
     return g_pending_callbacks.load(std::memory_order_relaxed);
+}
+
+extern "C" void bw2_ui_test_record(const char* label, int32_t passed) {
+    if (!label) return;
+    std::printf("[UI %s] %s\\n", passed ? "PASS" : "FAIL", label);
 }
