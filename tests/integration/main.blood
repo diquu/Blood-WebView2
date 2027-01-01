@@ -3,6 +3,8 @@ namespace integration
 extern service WebView2Integration {
     @target(os: "windows")
     fn run() -> i32 = "bw2_run_integration_tests"
+    @target(os: "windows")
+    fn wrong_thread_probe(host_token: u64) -> i32 = "bw2_test_ui_wrong_thread"
 }
 
 extern service WebView2Ui {
@@ -22,6 +24,8 @@ extern service WebView2Ui {
     fn view_get_navigation(view: u64, mut out_count: u64, mut out_hresult: i32) -> i32 = "bw2_ui_view_get_navigation"
     @target(os: "windows")
     fn view_close(view: u64) -> i32 = "bw2_ui_view_close"
+    @target(os: "windows")
+    fn pending_callbacks() -> i32 = "bw2_ui_pending_callbacks"
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
@@ -40,6 +44,48 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
     if host_token == 0u64 {
         window.close()
         return 21u8
+    }
+
+    // Validate zero/stale tokens and prove the adapter rejects a foreign thread
+    // before any WebView2 COM object is created.
+    let mut invalid_view = 0u64
+    if WebView2Ui.view_create(0u64, mut invalid_view) != 1i32 || invalid_view != 0u64 {
+        window.close()
+        return 24u8
+    }
+    let mut stale_view = 0u64
+    if WebView2Ui.view_create(0xFFFF_FFFF_FFFF_FFFFu64, mut stale_view) != 5i32 || stale_view != 0u64 {
+        window.close()
+        return 25u8
+    }
+    if WebView2Integration.wrong_thread_probe(host_token) != 0i32 {
+        window.close()
+        return 26u8
+    }
+
+    // Close while environment creation is pending, then keep pumping the pkg/ui
+    // loop until its retained async callback context has been released.
+    let mut cancelled_view = 0u64
+    if WebView2Ui.view_create(host_token, mut cancelled_view) != 0i32 || cancelled_view == 0u64 {
+        window.close()
+        return 27u8
+    }
+    if WebView2Ui.view_close(cancelled_view) != 0i32 {
+        window.close()
+        return 28u8
+    }
+    let mut cancel_settled = false
+    for _i in 0..600u64 {
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+        let _ = window.poll(10u64, mut into)
+        if WebView2Ui.pending_callbacks() == 0i32 {
+            cancel_settled = true
+            break
+        }
+    }
+    if !cancel_settled {
+        window.close()
+        return 29u8
     }
 
     let mut view = 0u64
