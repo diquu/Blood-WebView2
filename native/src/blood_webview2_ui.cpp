@@ -1,0 +1,307 @@
+#include "blood_webview2.h"
+
+#include <windows.h>
+#include <objbase.h>
+#include <wrl.h>
+#include <WebView2.h>
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+
+// Exported by Blood 0.0.29 pkg/ui/win/shell_win.c and declared in pkg/ui/win/ui_win.h.
+// It resolves the opaque UiHostTable token; the token itself is never treated as an HWND.
+extern "C" void* blood_win_hwnd_for_host(uint64_t host);
+
+namespace {
+enum : int32_t {
+    kStateEnvironmentPending = 0,
+    kStateControllerPending = 1,
+    kStateReady = 2,
+    kStateFailed = 3,
+};
+
+enum : int32_t {
+    kOk = 0,
+    kInvalidArgument = 1,
+    kInvalidHandle = 2,
+    kWrongThread = 3,
+    kNotSta = 4,
+    kHostUnavailable = 5,
+    kComFailure = 6,
+    kNotReady = 7,
+};
+
+constexpr wchar_t kSmokeHtml[] = LR"HTML(
+<!doctype html><html><head><meta charset="utf-8"><title>Blood WebView2 pkg/ui smoke</title>
+<style>body{font:16px Segoe UI,sans-serif;margin:32px;background:#15191e;color:#dee2e7}
+main{padding:24px;border:1px solid #73787f;border-radius:12px}strong{color:#7ccd8e}</style>
+</head><body><main><h1>Blood + WebView2</h1>
+<p><strong>pkg/ui host attached.</strong></p><p id="state">Local document loaded.</p></main></body></html>
+)HTML";
+
+struct View {
+    HWND parent = nullptr;                 // borrowed; never destroyed or retained past close
+    DWORD owner_thread = 0;
+    ComPtr<ICoreWebView2Environment> environment;
+    ComPtr<ICoreWebView2Controller> controller;
+    ComPtr<ICoreWebView2> webview;
+    EventRegistrationToken navigation_token{};
+    bool has_navigation_token = false;
+    bool closing = false;
+    int32_t state = kStateEnvironmentPending;
+    HRESULT error = S_OK;
+    uint64_t navigation_count = 0;
+    HRESULT navigation_error = E_PENDING;
+};
+
+std::mutex g_views_mutex;
+std::unordered_map<uint64_t, std::shared_ptr<View>> g_views;
+std::atomic<uint64_t> g_next_handle{1};
+
+std::shared_ptr<View> find_view(uint64_t handle) {
+    if (handle == 0) return {};
+    std::lock_guard<std::mutex> lock(g_views_mutex);
+    const auto it = g_views.find(handle);
+    return it == g_views.end() ? std::shared_ptr<View>{} : it->second;
+}
+
+int32_t check_owner(const std::shared_ptr<View>& view) {
+    if (!view) return kInvalidHandle;
+    return view->owner_thread == GetCurrentThreadId() ? kOk : kWrongThread;
+}
+
+void fail_view(const std::shared_ptr<View>& view, HRESULT hr) {
+    if (!view || view->closing) return;
+    view->error = FAILED(hr) ? hr : E_FAIL;
+    view->state = kStateFailed;
+}
+
+void close_com_objects(View& view) {
+    if (view.has_navigation_token && view.webview) {
+        (void)view.webview->remove_NavigationCompleted(view.navigation_token);
+        view.has_navigation_token = false;
+    }
+    view.webview.Reset();
+    if (view.controller) {
+        (void)view.controller->Close();
+        view.controller.Reset();
+    }
+    view.environment.Reset();
+}
+} // namespace
+
+extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view) {
+    if (!out_view || ui_host_token == 0) return kInvalidArgument;
+    *out_view = 0;
+
+    APTTYPE apartment = APTTYPE_CURRENT;
+    APTTYPEQUALIFIER qualifier = APTTYPEQUALIFIER_NONE;
+    const HRESULT apartment_hr = CoGetApartmentType(&apartment, &qualifier);
+    if (FAILED(apartment_hr) ||
+        (apartment != APTTYPE_STA && apartment != APTTYPE_MAINSTA)) {
+        return kNotSta;
+    }
+
+    // Blood 0.0.29 exposes this resolver for its own Windows integrations (bterm).
+    // It resolves the generation-tagged host token; never cast the token itself.
+    HWND parent = static_cast<HWND>(blood_win_hwnd_for_host(ui_host_token));
+    if (!parent || !IsWindow(parent)) return kHostUnavailable;
+
+    DWORD process_id = 0;
+    const DWORD owner_thread = GetWindowThreadProcessId(parent, &process_id);
+    if (process_id != GetCurrentProcessId() || owner_thread == 0) return kHostUnavailable;
+    if (owner_thread != GetCurrentThreadId()) return kWrongThread;
+
+    RECT client{};
+    if (!GetClientRect(parent, &client) ||
+        client.right <= client.left || client.bottom <= client.top) {
+        return kHostUnavailable;
+    }
+
+    auto view = std::make_shared<View>();
+    view->parent = parent;
+    view->owner_thread = owner_thread;
+
+    uint64_t handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
+    if (handle == 0) handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lock(g_views_mutex);
+        g_views.emplace(handle, view);
+    }
+
+    const HRESULT call_hr = CreateCoreWebView2EnvironmentWithOptions(
+        nullptr, nullptr, nullptr,
+        Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+            [view](HRESULT hr, ICoreWebView2Environment* environment) -> HRESULT {
+                if (view->closing) return S_OK;
+                if (!IsWindow(view->parent)) {
+                    fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+                    return S_OK;
+                }
+                if (FAILED(hr) || !environment) {
+                    fail_view(view, FAILED(hr) ? hr : E_POINTER);
+                    return S_OK;
+                }
+
+                view->environment = environment;
+                view->state = kStateControllerPending;
+                const HRESULT controller_call = view->environment->CreateCoreWebView2Controller(
+                    view->parent,
+                    Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                        [view](HRESULT controller_hr, ICoreWebView2Controller* controller) -> HRESULT {
+                            if (view->closing) {
+                                if (controller) (void)controller->Close();
+                                return S_OK;
+                            }
+                            if (!IsWindow(view->parent)) {
+                                if (controller) (void)controller->Close();
+                                fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+                                return S_OK;
+                            }
+                            if (FAILED(controller_hr) || !controller) {
+                                fail_view(view, FAILED(controller_hr) ? controller_hr : E_POINTER);
+                                return S_OK;
+                            }
+
+                            view->controller = controller;
+                            HWND actual_parent = nullptr;
+                            HRESULT hr = view->controller->get_ParentWindow(&actual_parent);
+                            if (FAILED(hr) || actual_parent != view->parent) {
+                                fail_view(view, FAILED(hr) ? hr : E_UNEXPECTED);
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+
+                            hr = view->controller->get_CoreWebView2(&view->webview);
+                            if (FAILED(hr) || !view->webview) {
+                                fail_view(view, FAILED(hr) ? hr : E_POINTER);
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+
+                            RECT bounds{};
+                            hr = GetClientRect(view->parent, &bounds)
+                                ? view->controller->put_Bounds(bounds)
+                                : HRESULT_FROM_WIN32(GetLastError());
+                            if (FAILED(hr)) {
+                                fail_view(view, hr);
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+
+                            hr = view->webview->add_NavigationCompleted(
+                                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                                    [view](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                                        BOOL success = FALSE;
+                                        const HRESULT read_hr = args->get_IsSuccess(&success);
+                                        ++view->navigation_count;
+                                        view->navigation_error = FAILED(read_hr) ? read_hr : (success ? S_OK : E_FAIL);
+                                        return S_OK;
+                                    }).Get(), &view->navigation_token);
+                            if (FAILED(hr)) {
+                                fail_view(view, hr);
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+                            view->has_navigation_token = true;
+                            (void)view->controller->put_IsVisible(TRUE);
+                            view->state = kStateReady;
+                            view->error = S_OK;
+                            return S_OK;
+                        }).Get());
+                if (FAILED(controller_call)) fail_view(view, controller_call);
+                return S_OK;
+            }).Get());
+
+    if (FAILED(call_hr)) {
+        {
+            std::lock_guard<std::mutex> lock(g_views_mutex);
+            g_views.erase(handle);
+        }
+        view->closing = true;
+        close_com_objects(*view);
+        return kComFailure;
+    }
+
+    *out_view = handle;
+    return kOk;
+}
+
+extern "C" int32_t bw2_ui_view_get_state(
+    uint64_t handle, int32_t* out_state, int32_t* out_hresult) {
+    if (!out_state || !out_hresult) return kInvalidArgument;
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    *out_state = view->state;
+    *out_hresult = static_cast<int32_t>(view->error);
+    return kOk;
+}
+
+extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    if (view->closing) return kInvalidHandle;
+    if (view->state != kStateReady || !view->controller) return kNotReady;
+    if (!IsWindow(view->parent)) return kHostUnavailable;
+    RECT bounds{};
+    if (!GetClientRect(view->parent, &bounds)) return kHostUnavailable;
+    const HRESULT hr = view->controller->put_Bounds(bounds);
+    if (FAILED(hr)) {
+        view->error = hr;
+        return kComFailure;
+    }
+    return kOk;
+}
+
+extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) {
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    if (view->closing) return kInvalidHandle;
+    if (view->state != kStateReady || !view->webview) return kNotReady;
+    view->navigation_error = E_PENDING;
+    const HRESULT hr = view->webview->NavigateToString(kSmokeHtml);
+    if (FAILED(hr)) {
+        view->navigation_error = hr;
+        return kComFailure;
+    }
+    return kOk;
+}
+
+extern "C" int32_t bw2_ui_view_get_navigation(
+    uint64_t handle, uint64_t* out_count, int32_t* out_hresult) {
+    if (!out_count || !out_hresult) return kInvalidArgument;
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    *out_count = view->navigation_count;
+    *out_hresult = static_cast<int32_t>(view->navigation_error);
+    return kOk;
+}
+
+extern "C" int32_t bw2_ui_view_close(uint64_t handle) {
+    if (handle == 0) return kInvalidArgument;
+    std::shared_ptr<View> view;
+    {
+        std::lock_guard<std::mutex> lock(g_views_mutex);
+        const auto it = g_views.find(handle);
+        if (it == g_views.end()) return kInvalidHandle;
+        view = it->second;
+        if (view->owner_thread != GetCurrentThreadId()) return kWrongThread;
+        g_views.erase(it);
+    }
+    view->closing = true;
+    close_com_objects(*view);
+    view->state = kStateFailed;
+    view->error = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    view->parent = nullptr;
+    return kOk;
+}
