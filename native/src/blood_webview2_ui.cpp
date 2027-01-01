@@ -115,15 +115,18 @@ LRESULT CALLBACK parent_subclass_proc(
         if (view) {
             view->has_parent_subclass = false;
             view->parent = nullptr;
-            fail_view(std::shared_ptr<View>{}, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+            view->error = HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE);
+            view->state = kStateFailed;
         }
     }
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
 void close_com_objects(View& view) {
-    if (view.has_parent_subclass && view.parent && IsWindow(view.parent)) {
-        (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, kParentSubclassId);
+    if (view.has_parent_subclass) {
+        if (view.parent && IsWindow(view.parent)) {
+            (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, kParentSubclassId);
+        }
         view.has_parent_subclass = false;
     }
     if (view.has_navigation_token && view.webview) {
