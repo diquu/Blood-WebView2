@@ -520,7 +520,8 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "WebView2 child bounds remain synchronized through WM_DPICHANGED",
         "repeated pkg/ui WebView2 attach/resize/detach cycles",
         "public pkg/ui lease: foreign-thread acquire/release, multi-lease, duplicate/stale rejection and 256-cycle stress",
-        "deferred pkg/ui parent close waits for final independent lease release"
+        "deferred pkg/ui parent close waits for final independent lease release",
+        "WebView2 host lease pins parent through async attach and inert late callback after parent close"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\n", passed ? "PASS" : "FAIL", labels[test_id]);
