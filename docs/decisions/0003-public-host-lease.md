@@ -52,7 +52,7 @@ No caller may retain the HWND after release. The host owns and destroys the HWND
 
 1. Acquire only from the live host's owning UI thread.
 2. A successful lease pins the shell and HWND against destruction.
-3. A host entering close state rejects new leases immediately.
+3. A host entering close state rejects new leases immediately. A close request while a lease is active is deferred; it does not implicitly close or dispose the external child view. The application must detach/close the WebView2 view before or as part of its window shutdown path, otherwise the lease intentionally keeps the host alive.
 4. If close is re-entered on the lease-owning thread, pkg/ui defers shell destruction until the final matching lease is released.
 5. If close is attempted from a disallowed thread, pkg/ui preserves its existing wrong-thread behavior.
 6. Release is exactly-once and owner-thread-affine. Invalid, stale, duplicate and wrong-thread release attempts do not consume a valid lease.
@@ -70,7 +70,7 @@ The adapter stores the opaque lease alongside its WebView2 view state from befor
 
 Only then does it call the lease release function. The adapter must not fall back to the old HWND resolver if lease acquisition is unavailable; it returns a typed host-contract-unavailable error instead.
 
-The lease remains held while asynchronous callbacks are outstanding. A callback that observes a closing view must not touch the parent or controller and must release only its own callback context; the owning UI-thread close path performs final COM teardown and lease release.
+The lease remains held for every callback path that may dereference the parent HWND. The close path first marks the view closing, removes the parent subclass and event handlers, closes the controller, and releases the COM references. Every late callback must test the closing state before touching the parent/controller and become inert once closing begins. Callback contexts may outlive the lease only if that invariant is proven and tested; they must not dereference the HWND or host after lease release. The implementation must not release the lease while any callback can still touch the host.
 
 ## Test matrix
 
@@ -90,6 +90,7 @@ The lease remains held while asynchronous callbacks are outstanding. A callback 
 - release from a foreign thread is rejected without consuming the lease;
 - duplicate release and unknown lease tokens are rejected;
 - two or more simultaneous leases require all releases before deferred close completes;
+- a close request while a lease is active is deferred but does not silently dispose the external child view; the owner can still close the view and release the lease;
 - HWND remains live while a lease is held;
 - close called re-entrantly while leased is deferred; final release completes destruction exactly once;
 - repeated acquire/release and acquire/close/release cycles, including allocation-failure injection;
