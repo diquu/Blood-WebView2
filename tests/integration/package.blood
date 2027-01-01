@@ -4,7 +4,7 @@ Package {
     src: "."
     entry: "integration.main"
     deps: [
-        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui", source: .Path { path: "../../.blood-upstream/pkg/ui" }, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
     ]
     ffi: Ffi {
@@ -26,7 +26,7 @@ Package {
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
             "bw2_test_ui_reject_headless",
-            "blood_win_hwnd_for_host"
+            "bw2_ui_test_host_lease_contract"
         ]
         windows: Link {
             lib_dirs: ["vendor/lib"]
