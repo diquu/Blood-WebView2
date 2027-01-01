@@ -42,26 +42,6 @@ jobs:
           Expand-Archive -Path $archive -DestinationPath $sdk -Force
           "WEBVIEW2_SDK_DIR=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Verify or install WebView2 Evergreen Runtime
-        shell: pwsh
-        timeout-minutes: 8
-        run: |
-          $runtimeRoot = Join-Path ${env:ProgramFiles(x86)} "Microsoft/EdgeWebView/Application"
-          $installed = Get-ChildItem $runtimeRoot -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^\\d+\\.' } | Sort-Object Name -Descending | Select-Object -First 1
-          if ($installed) {
-            "Using preinstalled WebView2 Runtime $($installed.Name)"
-          } else {
-            $bootstrapper = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebView2Setup.exe"
-            Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $bootstrapper -TimeoutSec 120
-            $process = Start-Process -FilePath $bootstrapper -ArgumentList "/silent", "/install" -PassThru
-            if (-not $process.WaitForExit(300000)) {
-              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-              throw "Timed out installing WebView2 Evergreen Runtime."
-            }
-            if ($process.ExitCode -ne 0) { throw "WebView2 Runtime installation failed: $($process.ExitCode)" }
-          }
-
       - name: Configure native adapter
         shell: pwsh
         run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
