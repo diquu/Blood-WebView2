@@ -40,6 +40,11 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
     )
     if !window.is_open() { return 20u8 }
 
+    let mut events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
+        16u64,
+        ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 },
+    )
+
     let host_token = window.host_handle()
     if host_token == 0u64 {
         window.close()
@@ -95,10 +100,6 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
         return 22u8
     }
 
-    let mut events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
-        16u64,
-        ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 },
-    )
     let mut state = -1i32
     let mut native_hr = 0i32
     let mut ready = false
