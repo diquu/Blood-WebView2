@@ -13,10 +13,53 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"BloodWebView2DemoWindow";
 constexpr wchar_t kWindowTitle[] = L"Blood WebView2 — minimal example";
 
+constexpr wchar_t kDemoHtml[] = LR"HTML(
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blood WebView2</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 3rem; color: #172033; }
+    main { max-width: 44rem; margin: auto; }
+    button { padding: .7rem 1rem; border: 0; border-radius: .5rem; cursor: pointer; }
+    #status { min-height: 1.5em; color: #176b45; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Blood WebView2</h1>
+    <p>This page is embedded from a local HTML string. It does not need a network connection.</p>
+    <button id="send">Send a message to the native host</button>
+    <p id="status" role="status">Waiting for interaction.</p>
+  </main>
+  <script>
+    document.getElementById("send").addEventListener("click", () => {
+      window.chrome.webview.postMessage("Hello from the Blood WebView2 example");
+      document.getElementById("status").textContent = "Message sent to the native host.";
+    });
+  </script>
+</body>
+</html>
+)HTML";
+
 struct Host {
+    ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
+    EventRegistrationToken message_token{};
+    bool has_message_token = false;
+    bool initialization_complete = false;
+    bool close_requested = false;
 };
+
+void close_window_when_ready(HWND hwnd, Host& host) {
+    host.initialization_complete = true;
+    if (host.close_requested || IsWindow(hwnd)) {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
+}
 
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     auto* host = reinterpret_cast<Host*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -28,6 +71,14 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
             host->controller->put_Bounds(bounds);
         }
         return 0;
+    case WM_CLOSE:
+        // Keep the stack-owned callback context alive until async creation has settled.
+        if (host && !host->initialization_complete) {
+            host->close_requested = true;
+            return 0;
+        }
+        DestroyWindow(hwnd);
+        return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -35,7 +86,6 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
 }
-
 } // namespace
 
 extern "C" int32_t bw2_run_demo(void) {
@@ -69,30 +119,55 @@ extern "C" int32_t bw2_run_demo(void) {
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd, &host](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
                 if (FAILED(result) || !environment) {
-                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                    close_window_when_ready(hwnd, host);
                     return S_OK;
                 }
-                environment->CreateCoreWebView2Controller(
+
+                host.environment = environment;
+                const HRESULT controller_hr = environment->CreateCoreWebView2Controller(
                     hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [hwnd, &host](HRESULT controller_result, ICoreWebView2Controller* controller) -> HRESULT {
                             if (FAILED(controller_result) || !controller) {
-                                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                                close_window_when_ready(hwnd, host);
                                 return S_OK;
                             }
+
                             host.controller = controller;
-                            host.controller->get_CoreWebView2(&host.webview);
+                            if (FAILED(host.controller->get_CoreWebView2(&host.webview)) || !host.webview) {
+                                close_window_when_ready(hwnd, host);
+                                return S_OK;
+                            }
+
                             RECT bounds{};
                             GetClientRect(hwnd, &bounds);
-                            host.controller->put_Bounds(bounds);
-                            if (host.webview) {
-                                host.webview->Navigate(L"https://example.com");
+                            const HRESULT bounds_hr = host.controller->put_Bounds(bounds);
+                            const HRESULT event_hr = host.webview->add_WebMessageReceived(
+                                Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                                    [hwnd](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                        LPWSTR message = nullptr;
+                                        if (SUCCEEDED(args->TryGetWebMessageAsString(&message)) && message) {
+                                            SetWindowTextW(hwnd, message);
+                                            CoTaskMemFree(message);
+                                        }
+                                        return S_OK;
+                                    }).Get(), &host.message_token);
+                            host.has_message_token = SUCCEEDED(event_hr);
+
+                            const HRESULT navigation_hr = host.webview->NavigateToString(kDemoHtml);
+                            if (FAILED(bounds_hr) || FAILED(event_hr) || FAILED(navigation_hr)) {
+                                SetWindowTextW(hwnd, L"Blood WebView2 — initialization error");
                             }
+                            host.controller->put_IsVisible(TRUE);
+                            close_window_when_ready(hwnd, host);
                             return S_OK;
                         }).Get());
+                if (FAILED(controller_hr)) close_window_when_ready(hwnd, host);
                 return S_OK;
             }).Get());
+
     if (FAILED(env_hr)) {
+        host.initialization_complete = true;
         DestroyWindow(hwnd);
         CoUninitialize();
         return 4;
@@ -101,17 +176,23 @@ extern "C" int32_t bw2_run_demo(void) {
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
     MSG message{};
-    while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+    int message_result = 0;
+    while ((message_result = GetMessageW(&message, nullptr, 0, 0)) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
 
-    // Release WebView2 COM objects while still on the owning STA thread.
+    // Release WebView2 COM objects and unregister callbacks on the owning STA thread.
+    if (host.has_message_token && host.webview) {
+        host.webview->remove_WebMessageReceived(host.message_token);
+        host.has_message_token = false;
+    }
     host.webview.Reset();
     if (host.controller) {
         host.controller->Close();
         host.controller.Reset();
     }
+    host.environment.Reset();
     CoUninitialize();
-    return 0;
+    return message_result == -1 ? 5 : 0;
 }
