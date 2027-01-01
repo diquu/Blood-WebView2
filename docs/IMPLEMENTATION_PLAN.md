@@ -75,6 +75,10 @@ This is a maintained patch, not an upstream release. The patch must stay minimal
 - CI proves every successful lease is released exactly once on success and all failure paths.
 - Supported Blood revision, compatibility and known rendering limits are documented.
 
+**Verified M1 acceptance:** [Windows x64 CI run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349), commit `7773babaa88a8562c16c06083fe396fc80b54686`. Result: **44 native + 19 pkg/ui assertions = 63 passed, 0 failed**. The workflow applied the patch to pinned Blood commit `e81cbcb1b714fe58b5f7105029795fb684385674`, compiled the C ABI probe and C++ adapter, checked/built the Blood example and integration runner, ran all dynamic tests, and uploaded the Windows artifacts.
+
+M1 completion means the host lease and rectangular child-view lifecycle are validated for this pinned downstream patch. It does not mean the API is upstream in Blood, nor that scene-level composition or interactive keyboard/focus/accessibility/pixel automation is complete.
+
 ## M2 — Script and messaging (v0.2)
 
 Scope:
