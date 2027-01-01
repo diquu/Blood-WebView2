@@ -1,3 +1,5 @@
+#include "blood_webview2.h"
+
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -784,4 +786,37 @@ extern "C" int32_t bw2_run_integration_tests(void) {
     // WebView2 async operation completes during shutdown.
     static IntegrationSuite suite;
     return static_cast<int32_t>(suite.run());
+}
+
+namespace {
+struct WrongThreadProbe {
+    uint64_t host_token = 0;
+    int32_t result = BW2_E_COM_FAILURE;
+    uint64_t returned_view = 0;
+};
+
+DWORD WINAPI wrong_thread_probe_proc(void* raw) {
+    auto* probe = static_cast<WrongThreadProbe*>(raw);
+    const HRESULT init_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(init_hr)) {
+        probe->result = BW2_E_NOT_STA;
+        return 0;
+    }
+    probe->result = bw2_ui_view_create(probe->host_token, &probe->returned_view);
+    if (probe->returned_view != 0) (void)bw2_ui_view_close(probe->returned_view);
+    CoUninitialize();
+    return 0;
+}
+} // namespace
+
+extern "C" int32_t bw2_test_ui_wrong_thread(uint64_t host_token) {
+    if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
+    WrongThreadProbe probe{host_token};
+    HANDLE thread = CreateThread(nullptr, 0, wrong_thread_probe_proc, &probe, 0, nullptr);
+    if (!thread) return BW2_E_COM_FAILURE;
+    const DWORD wait = WaitForSingleObject(thread, 5000);
+    CloseHandle(thread);
+    if (wait != WAIT_OBJECT_0) return BW2_E_COM_FAILURE;
+    return probe.result == BW2_E_WRONG_THREAD && probe.returned_view == 0
+        ? BW2_OK : BW2_E_COM_FAILURE;
 }
