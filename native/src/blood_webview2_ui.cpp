@@ -63,6 +63,11 @@ struct View {
 std::mutex g_views_mutex;
 std::unordered_map<uint64_t, std::shared_ptr<View>> g_views;
 std::atomic<uint64_t> g_next_handle{1};
+std::atomic<int32_t> g_pending_callbacks{0};
+
+struct PendingCallback {
+    ~PendingCallback() { g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed); }
+};
 
 std::shared_ptr<View> find_view(uint64_t handle) {
     if (handle == 0) return {};
@@ -135,10 +140,12 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
         g_views.emplace(handle, view);
     }
 
+    g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
     const HRESULT call_hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, nullptr, nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [view](HRESULT hr, ICoreWebView2Environment* environment) -> HRESULT {
+                PendingCallback pending;
                 if (view->closing) return S_OK;
                 if (!IsWindow(view->parent)) {
                     fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
@@ -151,10 +158,12 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
 
                 view->environment = environment;
                 view->state = kStateControllerPending;
+                g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
                 const HRESULT controller_call = view->environment->CreateCoreWebView2Controller(
                     view->parent,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [view](HRESULT controller_hr, ICoreWebView2Controller* controller) -> HRESULT {
+                            PendingCallback pending;
                             if (view->closing) {
                                 if (controller) (void)controller->Close();
                                 return S_OK;
@@ -215,11 +224,15 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                             view->error = S_OK;
                             return S_OK;
                         }).Get());
-                if (FAILED(controller_call)) fail_view(view, controller_call);
+                if (FAILED(controller_call)) {
+                    g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
+                    fail_view(view, controller_call);
+                }
                 return S_OK;
             }).Get());
 
     if (FAILED(call_hr)) {
+        g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
         {
             std::lock_guard<std::mutex> lock(g_views_mutex);
             g_views.erase(handle);
@@ -332,4 +345,8 @@ extern "C" int32_t bw2_ui_view_close(uint64_t handle) {
     view->error = HRESULT_FROM_WIN32(ERROR_CANCELLED);
     view->parent = nullptr;
     return kOk;
+}
+
+extern "C" int32_t bw2_ui_pending_callbacks(void) {
+    return g_pending_callbacks.load(std::memory_order_relaxed);
 }
