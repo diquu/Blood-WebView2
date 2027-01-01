@@ -21,6 +21,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare pinned patched Blood pkg/ui source
+        shell: pwsh
+        run: |
+          & "$PWD/patches/prepare-blood-source.ps1"
+          if ($LASTEXITCODE -ne 0) { throw "Preparing patched Blood pkg/ui failed." }
+          git -C .blood-upstream diff --check
+          if ($LASTEXITCODE -ne 0) { throw "Patched Blood source has whitespace errors." }
+          $forbidden = Select-String -Path "native/src/blood_webview2_ui.cpp","tests/integration/package.blood" -Pattern "blood_win_hwnd_for_host|ui_win_hwnd_for_host" -Quiet
+          if ($forbidden) { throw "Production integration still references a private pkg/ui HWND resolver." }
+          if (!(Select-String -Path ".blood-upstream/pkg/ui/win/shell_win.c" -Pattern "blood_ui_win_host_lease_acquire" -Quiet)) { throw "Patched public host lease export is missing." }
+
       - name: Install Blood
         shell: pwsh
         run: |
@@ -44,7 +55,7 @@ jobs:
 
       - name: Configure native adapter
         shell: pwsh
-        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR"
+        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR" -DBLOOD_UI_SOURCE_DIR="$env:BLOOD_UI_SOURCE_DIR"
 
       - name: Build native adapter
         run: cmake --build native/build --config Release
