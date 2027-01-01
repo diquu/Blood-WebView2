@@ -3,8 +3,23 @@ Package {
     version: "0.1.0"
     src: "."
     entry: "integration.main"
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+    ]
     ffi: Ffi {
-        symbols: ["bw2_run_integration_tests"]
+        symbols: [
+            "bw2_run_integration_tests",
+            "bw2_ui_view_create",
+            "bw2_ui_view_get_state",
+            "bw2_ui_view_resize_to_client",
+            "bw2_ui_view_verify_visible",
+            "bw2_ui_view_verify_bounds",
+            "bw2_ui_view_navigate_smoke",
+            "bw2_ui_view_get_navigation",
+            "bw2_ui_view_close",
+            "blood_win_hwnd_for_host"
+        ]
         windows: Link {
             lib_dirs: ["vendor/lib"]
             libs: ["blood_webview2", "WebView2LoaderStatic", "ole32", "user32", "advapi32"]
