@@ -37,7 +37,7 @@ The patch is Windows-only. Non-Windows Blood package behavior is not changed. Th
 
 <badge>Passed · Windows x64 CI</badge>
 
-Verified in [Actions run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917), commit `274b1483cf8d5cc8f8fb947a4c66ab76cdef622e`: 44 native WebView2 assertions and 19 `pkg/ui` lease/attachment assertions passed (63 total, 0 failures). CI compiles the public header as strict C, compiles and links the C++ adapter against the actual patched `pkg/ui` source, and checks that production code no longer references the private HWND resolver.
+Verified in [Actions run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349), commit `7773babaa88a8562c16c06083fe396fc80b54686`: 44 native WebView2 assertions and 19 `pkg/ui` lease/attachment assertions passed (63 total, 0 failures). CI compiles the public header as strict C, compiles and links the C++ adapter against the actual patched `pkg/ui` source, and checks that production code no longer references the private HWND resolver.
 
 The dynamic lease coverage includes invalid/null outputs, headless/stale/closing hosts, allocation failure, foreign-thread acquire and release, duplicate release, independent leases, 256 acquire/release stress cycles, deferred parent close, generation reuse, simultaneous WebView2 views, synchronous/asynchronous environment and controller failures, callback draining and parent close during pending async attach. The integration tests continue to use the existing `Window.poll` pump.
 
