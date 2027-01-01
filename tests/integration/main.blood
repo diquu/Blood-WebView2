@@ -5,15 +5,114 @@ extern service WebView2Integration {
     fn run() -> i32 = "bw2_run_integration_tests"
 }
 
+extern service WebView2Ui {
+    @target(os: "windows")
+    fn view_create(host_token: u64, mut out_view: u64) -> i32 = "bw2_ui_view_create"
+    @target(os: "windows")
+    fn view_get_state(view: u64, mut out_state: i32, mut out_hresult: i32) -> i32 = "bw2_ui_view_get_state"
+    @target(os: "windows")
+    fn view_resize_to_client(view: u64) -> i32 = "bw2_ui_view_resize_to_client"
+    @target(os: "windows")
+    fn view_verify_visible(view: u64) -> i32 = "bw2_ui_view_verify_visible"
+    @target(os: "windows")
+    fn view_verify_bounds(view: u64) -> i32 = "bw2_ui_view_verify_bounds"
+    @target(os: "windows")
+    fn view_navigate_smoke(view: u64) -> i32 = "bw2_ui_view_navigate_smoke"
+    @target(os: "windows")
+    fn view_get_navigation(view: u64, mut out_count: u64, mut out_hresult: i32) -> i32 = "bw2_ui_view_get_navigation"
+    @target(os: "windows")
+    fn view_close(view: u64) -> i32 = "bw2_ui_view_close"
+}
+
+priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
+    // This is a real pkg/ui-owned window. Its WindowHost poll path pumps the
+    // existing Win32 message queue; the WebView2 adapter must not pump separately.
+    let mut window = ui.Window.open(
+        760.0,
+        520.0,
+        "Blood WebView2 — pkg/ui host integration",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    if !window.is_open() { return 20u8 }
+
+    let host_token = window.host_handle()
+    if host_token == 0u64 {
+        window.close()
+        return 21u8
+    }
+
+    let mut view = 0u64
+    let create_result = WebView2Ui.view_create(host_token, mut view)
+    if create_result != 0i32 || view == 0u64 {
+        window.close()
+        return 22u8
+    }
+
+    let mut events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
+        16u64,
+        ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 },
+    )
+    let mut state = -1i32
+    let mut native_hr = 0i32
+    let mut ready = false
+    for _i in 0..500u64 {
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+        let _ = window.poll(10u64, mut into)
+        if WebView2Ui.view_get_state(view, mut state, mut native_hr) != 0i32 { break }
+        if state == 2i32 { ready = true; break }
+        if state == 3i32 { break }
+    }
+
+    let visible = ready && WebView2Ui.view_verify_visible(view) == 0i32
+    let resized = ready && window.set_logical_size(820u32, 560u32) == ()
+    if resized {
+        for _i in 0..8u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+        }
+    }
+    let bounds_updated = resized
+        && WebView2Ui.view_resize_to_client(view) == 0i32
+        && WebView2Ui.view_verify_bounds(view) == 0i32
+
+    let nav_started = ready && WebView2Ui.view_navigate_smoke(view) == 0i32
+    let mut navigation_count = 0u64
+    let mut navigation_hr = -1i32
+    let mut navigation_completed = false
+    if nav_started {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            if WebView2Ui.view_get_navigation(view, mut navigation_count, mut navigation_hr) != 0i32 {
+                break
+            }
+            if navigation_count > 0u64 {
+                navigation_completed = navigation_hr == 0i32
+                break
+            }
+        }
+    }
+
+    // Detach/release the WebView2 controller before pkg/ui destroys its HWND.
+    let close_result = WebView2Ui.view_close(view)
+    window.close()
+
+    if ready && visible && bounds_updated && nav_started && navigation_completed && close_result == 0i32 {
+        0u8
+    } else {
+        23u8
+    }
+}
+
 pub fn main() -> u8 {
     if !(std.os.target() is .Windows) {
         return 10u8
     }
-    provide { WebView2Integration } {
-        if WebView2Integration.run() == 0i32 {
-            0u8
-        } else {
-            1u8
+    provide { ui.WindowHost, WebView2Integration, WebView2Ui } {
+        if WebView2Integration.run() != 0i32 {
+            return 1u8
         }
+        run_pkg_ui_attachment()
     }
 }
