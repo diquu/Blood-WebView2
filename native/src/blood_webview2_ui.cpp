@@ -519,7 +519,7 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "headless pkg/ui windows expose no attachable HWND",
         "WebView2 child bounds remain synchronized through WM_DPICHANGED",
         "repeated pkg/ui WebView2 attach/resize/detach cycles",
-        "public pkg/ui lease: multi-lease, owner-thread release, duplicate rejection and stale token",
+        "public pkg/ui lease: foreign-thread acquire/release, multi-lease, duplicate/stale rejection and 256-cycle stress",
         "deferred pkg/ui parent close waits for final independent lease release"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
@@ -671,7 +671,9 @@ extern "C" int32_t bw2_ui_test_host_lease_status(uint64_t host_token) try {
     const auto result = blood_ui_win_host_lease_acquire(
         host_token, &lease, &hwnd, &owner_thread);
     if (result == BLOOD_UI_WIN_HOST_LEASE_OK) {
-        (void)blood_ui_win_host_lease_release(lease);
+        const auto released = blood_ui_win_host_lease_release(lease);
+        if (released != BLOOD_UI_WIN_HOST_LEASE_OK)
+            return static_cast<int32_t>(released);
     }
     return static_cast<int32_t>(result);
 } catch (...) {
@@ -695,7 +697,11 @@ extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_
     }
     try {
         std::lock_guard<std::mutex> lock(g_test_leases_mutex);
-        g_test_leases.emplace(lease, TestLeaseProbe{static_cast<HWND>(hwnd), static_cast<DWORD>(owner_thread)});
+        const auto inserted = g_test_leases.emplace(lease, TestLeaseProbe{static_cast<HWND>(hwnd), static_cast<DWORD>(owner_thread)});
+        if (!inserted.second) {
+            (void)blood_ui_win_host_lease_release(lease);
+            return kComFailure;
+        }
     } catch (...) {
         (void)blood_ui_win_host_lease_release(lease);
         return kComFailure;
