@@ -35,7 +35,7 @@ extern service WebView2Ui {
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
     // This is a real pkg/ui-owned window. Its WindowHost poll path pumps the
     // existing Win32 message queue; the WebView2 adapter must not pump separately.
-    let mut window = ui.Window.open(
+    let window = ui.Window.open(
         760.0,
         520.0,
         "Blood WebView2 — pkg/ui host integration",
@@ -44,7 +44,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     )
     if !window.is_open() { return 20u8 }
 
-    let mut events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
+    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
         16u64,
         ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 },
     )
@@ -57,12 +57,12 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
 
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
-    let mut invalid_view = 0u64
+    let invalid_view = 0u64
     if WebView2Ui.view_create(0u64, mut invalid_view) != 1i32 || invalid_view != 0u64 {
         window.close()
         return 24u8
     }
-    let mut stale_view = 0u64
+    let stale_view = 0u64
     if WebView2Ui.view_create(0xFFFF_FFFF_FFFF_FFFFu64, mut stale_view) != 5i32 || stale_view != 0u64 {
         window.close()
         return 25u8
@@ -75,7 +75,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
 
     // Close while environment creation is pending, then keep pumping the pkg/ui
     // loop until its retained async callback context has been released.
-    let mut cancelled_view = 0u64
+    let cancelled_view = 0u64
     if WebView2Ui.view_create(host_token, mut cancelled_view) != 0i32 || cancelled_view == 0u64 {
         window.close()
         return 27u8
@@ -84,7 +84,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         window.close()
         return 28u8
     }
-    let mut cancel_settled = false
+    let cancel_settled = false
     for _i in 0..600u64 {
         let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
         let _ = window.poll(10u64, mut into)
@@ -98,16 +98,16 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         return 29u8
     }
 
-    let mut view = 0u64
+    let view = 0u64
     let create_result = WebView2Ui.view_create(host_token, mut view)
     if create_result != 0i32 || view == 0u64 {
         window.close()
         return 22u8
     }
 
-    let mut state = -1i32
-    let mut native_hr = 0i32
-    let mut ready = false
+    let state = -1i32
+    let native_hr = 0i32
+    let ready = false
     for _i in 0..500u64 {
         let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
         let _ = window.poll(10u64, mut into)
@@ -134,9 +134,9 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         && WebView2Ui.view_verify_bounds(view) == 0i32
 
     let nav_started = ready && WebView2Ui.view_navigate_smoke(view) == 0i32
-    let mut navigation_count = 0u64
-    let mut navigation_hr = -1i32
-    let mut navigation_completed = false
+    let navigation_count = 0u64
+    let navigation_hr = -1i32
+    let navigation_completed = false
     if nav_started {
         for _i in 0..500u64 {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
