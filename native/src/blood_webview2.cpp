@@ -54,11 +54,9 @@ struct Host {
     bool close_requested = false;
 };
 
-void close_window_when_ready(HWND hwnd, Host& host) {
+void finish_initialization(HWND hwnd, Host& host, bool close_on_failure) {
     host.initialization_complete = true;
-    if (host.close_requested || IsWindow(hwnd)) {
-        PostMessageW(hwnd, WM_CLOSE, 0, 0);
-    }
+    if (host.close_requested || close_on_failure) PostMessageW(hwnd, WM_CLOSE, 0, 0);
 }
 
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -119,7 +117,7 @@ extern "C" int32_t bw2_run_demo(void) {
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [hwnd, &host](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
                 if (FAILED(result) || !environment) {
-                    close_window_when_ready(hwnd, host);
+                    finish_initialization(hwnd, host, true);
                     return S_OK;
                 }
 
