@@ -53,3 +53,11 @@ jobs:
           } finally {
             Pop-Location
           }
+
+      - name: Upload example executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-webview2-windows-x64
+          path: examples/minimal/blood-webview2.exe
+          if-no-files-found: error
+          retention-days: 14
