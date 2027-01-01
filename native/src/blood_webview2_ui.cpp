@@ -171,19 +171,26 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
         return kHostUnavailable;
     }
 
+    std::shared_ptr<View> view;
+    uint64_t handle = 0;
+    bool inserted = false;
+    bool pending_counted = false;
     try {
-    auto view = std::make_shared<View>();
+    view = std::make_shared<View>();
     view->parent = parent;
     view->owner_thread = owner_thread;
 
-    uint64_t handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
+    handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
     if (handle == 0) handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(g_views_mutex);
-        g_views.emplace(handle, view);
+        const auto result = g_views.emplace(handle, view);
+        if (!result.second) return kComFailure;
+        inserted = true;
     }
 
     g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
+    pending_counted = true;
     const HRESULT call_hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, nullptr, nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
@@ -286,9 +293,11 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
 
     if (FAILED(call_hr)) {
         g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
+        pending_counted = false;
         {
             std::lock_guard<std::mutex> lock(g_views_mutex);
             g_views.erase(handle);
+            inserted = false;
         }
         view->closing = true;
         close_com_objects(*view);
@@ -298,6 +307,19 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
     *out_view = handle;
     return kOk;
     } catch (...) {
+        if (pending_counted) g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
+        try {
+            if (inserted) {
+                std::lock_guard<std::mutex> lock(g_views_mutex);
+                g_views.erase(handle);
+            }
+        } catch (...) {}
+        try {
+            if (view) {
+                view->closing = true;
+                close_com_objects(*view);
+            }
+        } catch (...) {}
         *out_view = 0;
         return kComFailure;
     }
