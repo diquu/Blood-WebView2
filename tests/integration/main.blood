@@ -227,7 +227,41 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         && WebView2Ui.pending_callbacks() == 0i32
     WebView2Ui.test_record(9u32, if repeated_cycles_ok && host_destroyed { 1i32 } else { 0i32 })
 
-    if lease_contract_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    // Hold two independent native leases, request Window.close() while both are
+    // active, then prove the HWND stays valid until the final lease is released.
+    let deferred_window = ui.Window.open(
+        420.0,
+        300.0,
+        "Blood WebView2 — deferred host close",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let deferred_close_ok = false
+    if deferred_window.is_open() {
+        let deferred_token = deferred_window.host_handle()
+        let lease_a = 0u64
+        let lease_b = 0u64
+        let acquired_a = WebView2Ui.test_lease_acquire(deferred_token, mut lease_a) == 0i32
+        let acquired_b = acquired_a && WebView2Ui.test_lease_acquire(deferred_token, mut lease_b) == 0i32
+        if acquired_a && acquired_b {
+            deferred_window.close()
+            let held_after_close = WebView2Ui.test_lease_is_live(lease_a) == 1i32
+                && WebView2Ui.test_lease_is_live(lease_b) == 1i32
+            let first_release = WebView2Ui.test_lease_release(lease_a) == 0i32
+            let held_after_first = WebView2Ui.test_lease_is_live(lease_b) == 1i32
+            let second_release = WebView2Ui.test_lease_release(lease_b) == 0i32
+            let released_tokens_invalid = WebView2Ui.test_lease_is_live(lease_a) == 0i32
+                && WebView2Ui.test_lease_is_live(lease_b) == 0i32
+            deferred_close_ok = held_after_close && first_release && held_after_first
+                && second_release && released_tokens_invalid
+        } else {
+            if acquired_a { WebView2Ui.test_lease_release(lease_a) }
+            if deferred_window.is_open() { deferred_window.close() }
+        }
+    }
+    WebView2Ui.test_record(14u32, if deferred_close_ok { 1i32 } else { 0i32 })
+
+    if lease_contract_ok && deferred_close_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
