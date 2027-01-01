@@ -521,6 +521,92 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
     std::fflush(stdout);
 }
 
+
+namespace {
+struct LeaseReleaseProbe {
+    BloodUiWinHostLease lease = 0;
+    BloodUiWinHostLeaseResult result = BLOOD_UI_WIN_HOST_LEASE_INVALID_LEASE;
+};
+
+DWORD WINAPI lease_release_probe_proc(void* raw) {
+    auto* probe = static_cast<LeaseReleaseProbe*>(raw);
+    probe->result = blood_ui_win_host_lease_release(probe->lease);
+    return 0;
+}
+} // namespace
+
+extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
+    if (host_token == 0) return kInvalidArgument;
+
+    BloodUiWinHostLease zeroed_lease = 99;
+    void* zeroed_hwnd = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+    uint32_t zeroed_tid = 99;
+    const auto zero_result = blood_ui_win_host_lease_acquire(
+        0, &zeroed_lease, &zeroed_hwnd, &zeroed_tid);
+    if (zero_result != BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST ||
+        zeroed_lease != 0 || zeroed_hwnd != nullptr || zeroed_tid != 0) return kComFailure;
+    if (blood_ui_win_host_lease_acquire(host_token, nullptr, &zeroed_hwnd, &zeroed_tid)
+        != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kComFailure;
+
+    BloodUiWinHostLease first = 0, second = 0;
+    void* first_hwnd = nullptr;
+    void* second_hwnd = nullptr;
+    uint32_t first_tid = 0, second_tid = 0;
+    if (blood_ui_win_host_lease_acquire(host_token, &first, &first_hwnd, &first_tid)
+            != BLOOD_UI_WIN_HOST_LEASE_OK ||
+        blood_ui_win_host_lease_acquire(host_token, &second, &second_hwnd, &second_tid)
+            != BLOOD_UI_WIN_HOST_LEASE_OK) {
+        if (first) (void)blood_ui_win_host_lease_release(first);
+        if (second) (void)blood_ui_win_host_lease_release(second);
+        return kComFailure;
+    }
+    if (first == 0 || second == 0 || first == second ||
+        first_hwnd == nullptr || first_hwnd != second_hwnd ||
+        first_tid != GetCurrentThreadId() || second_tid != first_tid ||
+        !IsWindow(static_cast<HWND>(first_hwnd))) {
+        (void)blood_ui_win_host_lease_release(second);
+        (void)blood_ui_win_host_lease_release(first);
+        return kComFailure;
+    }
+
+    LeaseReleaseProbe probe{first};
+    HANDLE thread = CreateThread(nullptr, 0, lease_release_probe_proc, &probe, 0, nullptr);
+    if (!thread) {
+        (void)blood_ui_win_host_lease_release(second);
+        (void)blood_ui_win_host_lease_release(first);
+        return kComFailure;
+    }
+    DWORD wait = WaitForSingleObject(thread, 5000);
+    if (wait == WAIT_TIMEOUT) wait = WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    if (wait != WAIT_OBJECT_0 || probe.result != BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD) {
+        (void)blood_ui_win_host_lease_release(second);
+        (void)blood_ui_win_host_lease_release(first);
+        return kComFailure;
+    }
+
+    if (blood_ui_win_host_lease_release(first) != BLOOD_UI_WIN_HOST_LEASE_OK ||
+        blood_ui_win_host_lease_release(first) != BLOOD_UI_WIN_HOST_LEASE_INVALID_LEASE ||
+        !IsWindow(static_cast<HWND>(second_hwnd))) {
+        (void)blood_ui_win_host_lease_release(second);
+        return kComFailure;
+    }
+    if (blood_ui_win_host_lease_release(second) != BLOOD_UI_WIN_HOST_LEASE_OK ||
+        !IsWindow(static_cast<HWND>(first_hwnd))) return kComFailure;
+
+    BloodUiWinHostLease stale = 0;
+    void* stale_hwnd = nullptr;
+    uint32_t stale_tid = 0;
+    const auto stale_result = blood_ui_win_host_lease_acquire(
+        0xFFFFFFFFFFFFFFFFull, &stale, &stale_hwnd, &stale_tid);
+    if (stale_result != BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST ||
+        stale != 0 || stale_hwnd != nullptr || stale_tid != 0) return kComFailure;
+
+    return kOk;
+} catch (...) {
+    return kComFailure;
+}
+
 extern "C" int32_t bw2_ui_host_is_live(uint64_t host_token) {
     if (host_token == 0) return 0;
     BloodUiWinHostLease lease = 0;
