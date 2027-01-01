@@ -105,8 +105,14 @@ index 0000000..2222222 100644
 +    }
 +    WinShell *s = (WinShell *)ui_host_table_borrow(&g_shells, host_token);
 +    if (!s) {
++        ui_host_table_lock(&g_shells);
++        const bool still_live = g_shells.handles[slot] == host_token && g_shells.slots[slot] != NULL;
++        const bool already_closing = still_live && g_shells.closing[slot];
++        ui_host_table_unlock(&g_shells);
 +        free(record);
-+        return BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST;
++        if (already_closing) return BLOOD_UI_WIN_HOST_LEASE_CLOSING;
++        return still_live ? BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY
++                          : BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST;
 +    }
 +
 +    // A borrow pins the shell while we inspect its HWND and owner. Check the
