@@ -265,7 +265,55 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     }
     WebView2Ui.test_record(14u32, if deferred_close_ok { 1i32 } else { 0i32 })
 
-    if lease_contract_ok && deferred_close_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    // The adapter's own lease must pin a pkg/ui parent while an asynchronous
+    // WebView2 environment callback is pending. Close the parent first, then
+    // detach the view; a second pkg/ui window pumps the late, now-inert callback.
+    let attached_close_window = ui.Window.open(
+        440.0,
+        320.0,
+        "Blood WebView2 — close parent during async attach",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let attached_close_ok = false
+    if attached_close_window.is_open() {
+        let attached_close_token = attached_close_window.host_handle()
+        let pending_view = 0u64
+        let pending_created = WebView2Ui.view_create(attached_close_token, mut pending_view) == 0i32
+            && pending_view != 0u64
+        if pending_created {
+            attached_close_window.close()
+            let parent_close_deferred = WebView2Ui.test_host_lease_status(attached_close_token) == 5i32
+            let view_detached = WebView2Ui.view_close(pending_view) == 0i32
+            let parent_released = WebView2Ui.test_host_lease_status(attached_close_token) == 2i32
+            let callback_pump = ui.Window.open(
+                320.0,
+                240.0,
+                "Blood WebView2 — late callback pump",
+                ui.tokens.Theme.Dark,
+                ui.SurfaceMode.Standard {},
+            )
+            let callbacks_drained = false
+            if callback_pump.is_open() {
+                for _i in 0..600u64 {
+                    let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+                    let _ = callback_pump.poll(10u64, mut into)
+                    if WebView2Ui.pending_callbacks() == 0i32 {
+                        callbacks_drained = true
+                        break
+                    }
+                }
+                callback_pump.close()
+            }
+            attached_close_ok = parent_close_deferred && view_detached
+                && parent_released && callbacks_drained
+        } else {
+            attached_close_window.close()
+        }
+    }
+    WebView2Ui.test_record(15u32, if attached_close_ok { 1i32 } else { 0i32 })
+
+    if lease_contract_ok && deferred_close_ok && attached_close_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
