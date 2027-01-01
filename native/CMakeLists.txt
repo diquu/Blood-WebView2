@@ -16,16 +16,19 @@ find_library(WEBVIEW2_LOADER_LIBRARY WebView2LoaderStatic
   PATHS "${WEBVIEW2_SDK_DIR}/build/native/x64"
   NO_DEFAULT_PATH REQUIRED)
 
-# Keep the standalone demo/test archive independent of pkg/ui's internal HWND
-# resolver. Only the integration package links the optional pkg/ui bridge.
+# The minimal example must not acquire a dependency on pkg/ui's internal HWND resolver.
 add_library(blood_webview2 STATIC
-  src/blood_webview2.cpp
-  tests/integration_suite.cpp)
+  src/blood_webview2.cpp)
 
+# Optional production bridge for a borrowed pkg/ui host HWND.
 add_library(blood_webview2_ui STATIC
   src/blood_webview2_ui.cpp)
 
-foreach(target IN ITEMS blood_webview2 blood_webview2_ui)
+# Dynamic native tests are linked only by the Blood integration runner.
+add_library(blood_webview2_tests STATIC
+  tests/integration_suite.cpp)
+
+foreach(target IN ITEMS blood_webview2 blood_webview2_ui blood_webview2_tests)
   target_compile_features(${target} PUBLIC cxx_std_17)
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
@@ -41,7 +44,7 @@ foreach(target IN ITEMS blood_webview2 blood_webview2_ui)
 endforeach()
 
 # Blood deliberately restricts lib_dirs to paths inside each package.
-# Stage the base archive into both packages; only integration links the pkg/ui bridge.
+# The standalone example gets only the base adapter. Integration links all three archives.
 set(EXAMPLE_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../examples/minimal/vendor/lib")
 set(TEST_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../tests/integration/vendor/lib")
 add_custom_command(TARGET blood_webview2 POST_BUILD
@@ -55,4 +58,9 @@ add_custom_command(TARGET blood_webview2 POST_BUILD
 add_custom_command(TARGET blood_webview2_ui POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "${TEST_LIB_DIR}"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:blood_webview2_ui>" "${TEST_LIB_DIR}/blood_webview2_ui.lib"
+  VERBATIM)
+
+add_custom_command(TARGET blood_webview2_tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${TEST_LIB_DIR}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:blood_webview2_tests>" "${TEST_LIB_DIR}/blood_webview2_tests.lib"
   VERBATIM)
