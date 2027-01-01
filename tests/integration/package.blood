@@ -5,7 +5,7 @@ Package {
     entry: "integration.main"
     deps: [
         Dep { name: "ui", source: .Path { path: "../../.blood-upstream/pkg/ui" }, allow_ffi: true }
-        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui.tokens", source: .Path { path: "../../.blood-upstream/pkg/ui/tokens" } }
     ]
     ffi: Ffi {
         symbols: [
