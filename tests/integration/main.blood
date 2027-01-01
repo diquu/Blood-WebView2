@@ -43,6 +43,8 @@ extern service WebView2Ui {
     @target(os: "windows")
     fn test_host_lease_status(host_token: u64) -> i32 = "bw2_ui_test_host_lease_status"
     @target(os: "windows")
+    fn test_host_token_same_slot(old_token: u64, new_token: u64) -> i32 = "bw2_ui_test_host_token_same_slot"
+    @target(os: "windows")
     fn test_lease_acquire(host_token: u64, mut out_lease: u64) -> i32 = "bw2_ui_test_lease_acquire"
     @target(os: "windows")
     fn test_lease_is_live(lease: u64) -> i32 = "bw2_ui_test_lease_is_live"
@@ -274,8 +276,10 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         ui.SurfaceMode.Standard {},
     )
     let deferred_close_ok = false
+    let deferred_token_for_reuse = 0u64
     if deferred_window.is_open() {
         let deferred_token = deferred_window.host_handle()
+        deferred_token_for_reuse = deferred_token
         let lease_a = 0u64
         let lease_b = 0u64
         let acquired_a = WebView2Ui.test_lease_acquire(deferred_token, mut lease_a) == 0i32
@@ -348,7 +352,27 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     }
     WebView2Ui.test_record(15u32, if attached_close_ok { 1i32 } else { 0i32 })
 
-    if lease_contract_ok && deferred_close_ok && attached_close_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    // After closing a host, the table may reuse its slot but must advance the
+    // generation so the previous token can never alias the new window.
+    let reuse_window = ui.Window.open(
+        360.0,
+        260.0,
+        "Blood WebView2 — host generation reuse",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let generation_reuse_ok = false
+    if reuse_window.is_open() {
+        let reused_token = reuse_window.host_handle()
+        generation_reuse_ok = WebView2Ui.test_host_token_same_slot(
+                deferred_token_for_reuse, reused_token) == 1i32
+            && WebView2Ui.test_host_lease_status(deferred_token_for_reuse) == 2i32
+            && WebView2Ui.test_host_lease_status(reused_token) == 0i32
+        reuse_window.close()
+    }
+    WebView2Ui.test_record(17u32, if generation_reuse_ok { 1i32 } else { 0i32 })
+
+    if lease_contract_ok && deferred_close_ok && attached_close_ok && multiple_views_ok && generation_reuse_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
