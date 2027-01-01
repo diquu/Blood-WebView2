@@ -2,7 +2,7 @@ Package {
     name: "blood-webview2-example"
     version: "0.1.0"
     src: "."
-    entry: "main"
+    entry: "main.main"
     ffi: Ffi {
         symbols: ["bw2_run_demo"]
         windows: Link {
