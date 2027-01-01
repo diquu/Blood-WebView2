@@ -103,6 +103,93 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     let lease_contract_ok = WebView2Ui.test_host_lease_contract(host_token) == 0i32
     WebView2Ui.test_record(13u32, if lease_contract_ok { 1i32 } else { 0i32 })
 
+    // Inject synchronous and asynchronous failures at each WebView2 creation
+    // boundary. Every path must return its host lease and drain callback contexts.
+    WebView2Ui.test_fail_next_environment_call()
+    let failed_environment_call_view = 0xABCDu64
+    let environment_call_failed = WebView2Ui.view_create(host_token, mut failed_environment_call_view) != 0i32
+        && failed_environment_call_view == 0u64
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_environment_callback()
+    let failed_environment_callback_view = 0u64
+    let environment_callback_created = WebView2Ui.view_create(
+        host_token, mut failed_environment_callback_view) == 0i32
+    let environment_callback_failed = false
+    if environment_callback_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_environment_callback_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                environment_callback_failed = true
+                break
+            }
+        }
+    }
+    let environment_callback_closed = environment_callback_created
+        && WebView2Ui.view_close(failed_environment_callback_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_controller_call()
+    let failed_controller_call_view = 0u64
+    let controller_call_created = WebView2Ui.view_create(
+        host_token, mut failed_controller_call_view) == 0i32
+    let controller_call_failed = false
+    if controller_call_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_controller_call_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                controller_call_failed = true
+                break
+            }
+        }
+    }
+    let controller_call_closed = controller_call_created
+        && WebView2Ui.view_close(failed_controller_call_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_controller_callback()
+    let failed_controller_callback_view = 0u64
+    let controller_callback_created = WebView2Ui.view_create(
+        host_token, mut failed_controller_callback_view) == 0i32
+    let controller_callback_failed = false
+    if controller_callback_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_controller_callback_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                controller_callback_failed = true
+                break
+            }
+        }
+    }
+    let controller_callback_closed = controller_callback_created
+        && WebView2Ui.view_close(failed_controller_callback_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    let failure_paths_ok = environment_call_failed
+        && environment_callback_failed && environment_callback_closed
+        && controller_call_failed && controller_call_closed
+        && controller_callback_failed && controller_callback_closed
+    WebView2Ui.test_record(18u32, if failure_paths_ok { 1i32 } else { 0i32 })
+
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
     let invalid_view = 0xABCDu64
@@ -380,7 +467,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     }
     WebView2Ui.test_record(17u32, if generation_reuse_ok { 1i32 } else { 0i32 })
 
-    if lease_contract_ok && deferred_close_ok && attached_close_ok && multiple_views_ok && generation_reuse_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    if lease_contract_ok && failure_paths_ok && deferred_close_ok && attached_close_ok && multiple_views_ok && generation_reuse_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
