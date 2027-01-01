@@ -24,6 +24,7 @@ Package {
             "bw2_test_ui_wrong_thread",
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
+            "bw2_test_ui_reject_headless",
             "blood_win_hwnd_for_host"
         ]
         windows: Link {
