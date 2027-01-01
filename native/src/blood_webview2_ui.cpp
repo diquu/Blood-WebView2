@@ -1,6 +1,7 @@
 #include "blood_webview2.h"
 
 #include <windows.h>
+#include <commctrl.h>
 #include <objbase.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -38,6 +39,8 @@ enum : int32_t {
     kNotReady = 7,
 };
 
+constexpr UINT_PTR kParentSubclassId = 0x425732;
+
 constexpr wchar_t kSmokeHtml[] = LR"HTML(
 <!doctype html><html><head><meta charset="utf-8"><title>Blood WebView2 pkg/ui smoke</title>
 <style>body{font:16px Segoe UI,sans-serif;margin:32px;background:#15191e;color:#dee2e7}
@@ -54,6 +57,7 @@ struct View {
     ComPtr<ICoreWebView2> webview;
     EventRegistrationToken navigation_token{};
     bool has_navigation_token = false;
+    bool has_parent_subclass = false;
     bool closing = false;
     int32_t state = kStateEnvironmentPending;
     HRESULT error = S_OK;
@@ -88,7 +92,40 @@ void fail_view(const std::shared_ptr<View>& view, HRESULT hr) {
     view->state = kStateFailed;
 }
 
+HRESULT sync_bounds(View& view) {
+    if (!view.parent || !view.controller || view.closing || !IsWindow(view.parent)) return E_HANDLE;
+    RECT client{};
+    if (!GetClientRect(view.parent, &client) ||
+        client.right - client.left <= 48 || client.bottom - client.top <= 48) return E_INVALIDARG;
+    RECT bounds{24, 24, client.right - 24, client.bottom - 24};
+    return view.controller->put_Bounds(bounds);
+}
+
+LRESULT CALLBACK parent_subclass_proc(
+    HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+    UINT_PTR subclass_id, DWORD_PTR reference) {
+    auto* view = reinterpret_cast<View*>(reference);
+    if (view && !view->closing && view->controller &&
+        (message == WM_SIZE || message == WM_DPICHANGED || message == WM_WINDOWPOSCHANGED)) {
+        const HRESULT hr = sync_bounds(*view);
+        if (FAILED(hr)) view->error = hr;
+    }
+    if (message == WM_NCDESTROY) {
+        (void)RemoveWindowSubclass(hwnd, parent_subclass_proc, subclass_id);
+        if (view) {
+            view->has_parent_subclass = false;
+            view->parent = nullptr;
+            fail_view(std::shared_ptr<View>{}, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+        }
+    }
+    return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
 void close_com_objects(View& view) {
+    if (view.has_parent_subclass && view.parent && IsWindow(view.parent)) {
+        (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, kParentSubclassId);
+        view.has_parent_subclass = false;
+    }
     if (view.has_navigation_token && view.webview) {
         (void)view.webview->remove_NavigationCompleted(view.navigation_token);
         view.has_navigation_token = false;
@@ -197,21 +234,20 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                                 return S_OK;
                             }
 
-                            RECT client{};
-                            if (!GetClientRect(view->parent, &client) ||
-                                client.right - client.left <= 48 || client.bottom - client.top <= 48) {
-                                fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
-                                close_com_objects(*view);
-                                return S_OK;
-                            }
-                            // Keep a visible host margin around the native child surface.
-                            RECT bounds{24, 24, client.right - 24, client.bottom - 24};
-                            hr = view->controller->put_Bounds(bounds);
+                            hr = sync_bounds(*view);
                             if (FAILED(hr)) {
                                 fail_view(view, hr);
                                 close_com_objects(*view);
                                 return S_OK;
                             }
+                            if (!SetWindowSubclass(
+                                    view->parent, parent_subclass_proc, kParentSubclassId,
+                                    reinterpret_cast<DWORD_PTR>(view.get()))) {
+                                fail_view(view, HRESULT_FROM_WIN32(GetLastError()));
+                                close_com_objects(*view);
+                                return S_OK;
+                            }
+                            view->has_parent_subclass = true;
 
                             hr = view->webview->add_NavigationCompleted(
                                 Callback<ICoreWebView2NavigationCompletedEventHandler>(
@@ -282,11 +318,7 @@ extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
     if (view->closing) return kInvalidHandle;
     if (view->state != kStateReady || !view->controller) return kNotReady;
     if (!IsWindow(view->parent)) return kHostUnavailable;
-    RECT client{};
-    if (!GetClientRect(view->parent, &client) ||
-        client.right - client.left <= 48 || client.bottom - client.top <= 48) return kHostUnavailable;
-    RECT bounds{24, 24, client.right - 24, client.bottom - 24};
-    const HRESULT hr = view->controller->put_Bounds(bounds);
+    const HRESULT hr = sync_bounds(*view);
     if (FAILED(hr)) {
         view->error = hr;
         return kComFailure;
