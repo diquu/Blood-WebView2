@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/pkg/ui/ui_win_host_lease.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,41 @@
 +// Public Windows-only lease for native child surfaces attached to pkg/ui windows.
 +// The HWND is borrowed and must not be used after the matching lease is released.
 +#pragma once
