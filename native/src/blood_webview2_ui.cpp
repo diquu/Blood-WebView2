@@ -622,7 +622,8 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
     if (zero_result != BLOOD_UI_WIN_HOST_LEASE_INVALID_HOST ||
         zeroed_lease != 0 || zeroed_hwnd != nullptr || zeroed_tid != 0) return kComFailure;
     if (blood_ui_win_host_lease_acquire(host_token, nullptr, &zeroed_hwnd, &zeroed_tid)
-        != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kComFailure;
+            != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT ||
+        zeroed_hwnd != nullptr || zeroed_tid != 0) return kComFailure;
     zeroed_lease = 99;
     zeroed_tid = 99;
     if (blood_ui_win_host_lease_acquire(host_token, &zeroed_lease, nullptr, &zeroed_tid)
