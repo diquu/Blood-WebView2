@@ -1,6 +1,6 @@
 # Decision 0003: Public Windows pkg/ui host lease for native child views
 
-- Status: Proposed; requires an upstream Blood `pkg/ui` API before M1 can be accepted
+- Status: Accepted for the maintained downstream Blood 0.0.29 patch; M1 acceptance still requires the full Windows CI matrix
 - Date: 2027-01-01
 - Scope: Windows x64, Blood 0.0.29 at upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`
 
@@ -8,15 +8,15 @@
 
 M0 proves that a WebView2 controller can be attached to the real `pkg/ui` HWND, but the adapter imports `blood_win_hwnd_for_host`, an implementation symbol rather than a supported integration contract. The `Window.host_handle()` value is a generation-tagged `UiHostTable` capability and must never be cast to `HWND`.
 
-Blood's current Windows host table already has the primitive needed for a safe contract: a scoped borrow pins the shell while the host is live, and a same-thread re-entrant close is deferred until the outermost borrow ends. The current public surface does not expose that primitive as a native child-view lease.
+Blood's current Windows host table already has the primitive needed for a safe contract: a scoped borrow pins the shell while the host is live, and a same-thread re-entrant close is deferred until the outermost borrow ends. The upstream public surface does not expose that primitive as a native child-view lease. This project therefore carries a minimal patch against a fixed upstream commit, documented in `patches/README.md`.
 
 A plain HWND getter is insufficient. It returns a borrowed pointer without pinning the shell, so an asynchronous WebView2 environment/controller callback can race parent destruction. A copied HWND, `IsWindow` check, owner-thread check, or adapter-side subclass does not close that lifetime race.
 
-## Decision proposal
+## Decision
 
-Add a Windows-only native integration API to `pkg/ui` backed by the existing host-table borrow mechanism. This API is a native interoperability boundary, not a new general-purpose Blood-level raw-handle API.
+Add a Windows-only native integration API to `pkg/ui` backed by the existing host-table borrow mechanism. This API is a native interoperability boundary, not a new general-purpose Blood-level raw-handle API. The project-maintained patch implements this contract in the pinned Blood source tree. It is not claimed to be an upstream-supported API.
 
-Proposed C ABI (names provisional; upstream maintainers own final naming):
+Implemented downstream C ABI:
 
 ```c
 typedef uint64_t BloodUiWinHostLease;
