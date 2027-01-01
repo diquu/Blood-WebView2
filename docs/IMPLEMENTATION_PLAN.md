@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: M0 feasibility is complete for the pinned Windows x64 proof of concept. This does not make the current binding API stable or establish a supported public pkg/ui HWND contract. No performance guarantee is implied.
+Status: M0 feasibility and M1 host-lease integration are complete for Windows x64 using the maintained downstream patch pinned to Blood 0.0.29. No performance guarantee is implied.
 
 ## M0 — Feasibility spike
 
@@ -17,49 +17,67 @@ Completed evidence:
 - Validated the host token, live HWND, process and owner thread; rejected zero/stale/headless tokens, MTA calls and wrong-thread operations.
 - Created the environment and controller asynchronously on the pkg/ui STA. The parent HWND remains caller-owned; the adapter owns only WebView2 COM references.
 - Added a parent HWND subclass that tracks WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED, keeping a bounded inset child rectangle aligned with the client area. An explicit WM_DPICHANGED test and repeated pkg/ui attach/resize/detach cycles pass.
-- Proved that Window.poll services WebView2 callbacks on the existing UI message pump. No second message loop or second top-level host is created for attached mode.
+- Proved that Window.poll services WebView2 callbacks on the existing pkg/ui loop. The attached adapter starts no second message pump.
 - Proved cancellation while environment creation is pending, callback drain, wrong-thread close rejection, navigation completion, and detach-before-Window.close().
 - Ran the standalone native runtime suite and the pkg/ui attachment suite from the Blood integration executable.
-- Recorded the actual WebView2 Runtime version in CI and uploaded the executable and test log as an Actions artifact.
 
-**Verified CI:** [run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit b929f9b2f3003b58bb7c9a03a1c6e27b2775e3ab. Result: **44 native assertions + 13 pkg/ui assertions = 57 passed, 0 failed**.
+**Verified CI:** [run 53072909123](https://github.com/diquu/Blood-WebView2/actions/runs/53072909123), commit `4dea3bd136987e66aab115032fc640630d199866`. Result: **44 native assertions + 13 pkg/ui assertions = 57 passed, 0 failed**.
 
 **M0 boundaries that remain explicit:**
-- The HWND resolver is an internal symbol in pinned Blood 0.0.29. It must be replaced by a supported, lifetime-safe public pkg/ui host contract before claiming general compatibility with future Blood releases.
+- The HWND resolver is an internal symbol in pinned Blood 0.0.29. It must be replaced by a supported, lifetime-safe public pkg/ui host contract before the integration can be treated as stable.
 - The child HWND is a separate native surface. This is a rectangular host attachment, not integration into the retained DirectComposition/D3D12 scene; clipping, transforms, arbitrary z-order composition and scene hit-testing are not solved.
 - CI verifies parent/controller visibility state, bounds, navigation and lifecycle. It does not yet provide pixel-level screenshot assertions or interactive keyboard/focus/accessibility coverage.
 - Callback-drain counters and repeated lifecycle tests passed; a dedicated native heap/COM leak sanitizer has not been run.
 
-**Exit criteria:**
-- [x] Reproducible Windows x64 build from a clean checkout.
-- [x] Blood-driven integration test attaches WebView2 to a real pkg/ui-owned HWND.
-- [x] Navigation completes through the existing pkg/ui message pump.
-- [x] Controller teardown leaves parent HWND ownership with pkg/ui; detach occurs before parent close.
-- [x] STA, owner-thread, invalid-host and asynchronous cancellation cases are tested.
-- [x] Dynamic native and pkg/ui integration suites pass on the pinned Windows x64 toolchain.
-- [x] Unverified compatibility and rendering assumptions are documented.
-
-**Do not do in M0:** design a broad convenience API, implement every WebView2 interface, or claim performance superiority.
-
 ## M1 — Core bridge (v0.1)
 
-Scope:
-- Replace the prototype's internal blood_win_hwnd_for_host dependency with a supported, lifetime-safe Windows child-view contract in pkg/ui (or a documented adapter integration boundary).
-- Environment creation options and lifecycle.
-- Controller creation against an existing HWND/host reference.
+<badge>Completed · 2027-01-01</badge>
+
+**Objective:** replace the internal resolver with a real, documented downstream `pkg/ui` lease and make the attached controller's ownership and failure paths reusable and auditable.
+
+### Dependency gate: maintained Blood host lease
+
+Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` provides scoped borrows and deferred same-thread close. The project now maintains a minimal patch against immutable upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`; the patch adds a public C header and owner-thread-affine acquire/release exports backed by that real table. The Windows workflow checks out that exact source, runs the version-guarded source patch script with unique-anchor checks, and builds the actual `pkg/ui` package as a workspace path dependency.
+
+This is a maintained patch, not an upstream release. The patch must stay minimal, be reviewed against each Blood upgrade, and never silently rebase onto a newer tag. See `patches/README.md` and ADR 0003.
+
+### Work in this branch
+
+- [x] Inspect the exact Blood 0.0.29 host table, owner-thread checks, and deferred-close semantics.
+- [x] Specify a native Windows host-lease contract, lifetime semantics, error model, and static/dynamic test matrix (ADR 0003).
+- [x] Pin the upstream Blood source revision and add a reproducible CI patch-application script.
+- [x] Add the public C header and Windows exports backed by a real `UiHostTable` borrow.
+- [x] Remove the private HWND resolver from the production adapter and package FFI symbol list.
+- [x] Hold the lease from before async environment creation until COM/subclass teardown.
+- [x] Add strict C ABI compile-time assertions and a dynamic multi-lease / wrong-thread / duplicate-release / stale-token test.
+- [x] Add deferred parent-close while a lease is held, headless lease rejection, allocation-failure injection and failure-path coverage.
+- [x] Add repeated lease acquire/release stress and verify the host-table borrow/lease registry drains after success and failure paths.
+- [x] Exercise synchronous/asynchronous environment and controller failure paths, multiple independent views, and late callbacks after parent close.
+- [x] Run the expanded Windows CI suite successfully against the patched real `pkg/ui` package; retain the CI run as acceptance evidence.
+- [x] Publish the supported Blood source revision, patch application steps and compatibility policy.
+
+### Further API scope (not claimed complete by M1)
+
+- Environment creation options and deterministic lifetime.
+- Controller creation against a leased existing host.
 - Bounds, visibility, focus and resize.
 - Navigation, reload, stop and current URI.
 - Explicit close/dispose and typed errors.
 - Minimal sample application with clear ownership and failure behavior.
 
-Design constraints:
-- UI-thread affinity is enforced, not merely documented.
-- No raw COM interface pointers escape the adapter.
-- Native handles are opaque and ownership is explicit.
-- Asynchronous completion is represented with the Blood mechanisms supported by the pinned compiler.
-- A child WebView2 HWND must not be presented as scene-composited content.
+### M1 acceptance criteria
 
-Exit criteria: documented core API and lifecycle tests on supported Windows configurations.
+- The adapter no longer links to an internal Blood implementation symbol.
+- The real pkg/ui host reference cannot be destroyed while an attached view may access it; late callback contexts are inert before the view releases its lease.
+- Stale, headless, closing and wrong-thread cases fail safely.
+- Attach, resize/DPI, navigation and detach tests pass against the actual supported pkg/ui implementation.
+- Static ABI checks and dynamic Windows x64 tests pass.
+- CI proves every successful lease is released exactly once on success and all failure paths.
+- Supported Blood revision, compatibility and known rendering limits are documented.
+
+**Verified M1 acceptance:** [Windows x64 CI run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349), commit `7773babaa88a8562c16c06083fe396fc80b54686`. Result: **44 native + 19 pkg/ui assertions = 63 passed, 0 failed**. The workflow applied the patch to pinned Blood commit `e81cbcb1b714fe58b5f7105029795fb684385674`, compiled the C ABI probe and C++ adapter, checked/built the Blood example and integration runner, ran all dynamic tests, and uploaded the Windows artifacts.
+
+M1 completion means the host lease and rectangular child-view lifecycle are validated for this pinned downstream patch. It does not mean the API is upstream in Blood, nor that scene-level composition or interactive keyboard/focus/accessibility/pixel automation is complete.
 
 ## M2 — Script and messaging (v0.2)
 
@@ -114,10 +132,3 @@ Requirements:
 - Reproducible benchmark report.
 - License selected and added by repository owner.
 - Release artifacts and installation instructions.
-
-## Suggested issue order
-
-1. M1: replace the internal HWND resolver with a supported pkg/ui host contract.
-2. M1: design and implement the reusable Blood environment/controller API.
-3. M2: add script and messaging APIs.
-4. M3: establish benchmark baseline and optimize measured hot paths.

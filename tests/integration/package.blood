@@ -4,8 +4,8 @@ Package {
     src: "."
     entry: "integration.main"
     deps: [
-        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui", source: .Path { path: "../../.blood-upstream/pkg/ui" }, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Path { path: "../../.blood-upstream/pkg/ui/tokens" } }
     ]
     ffi: Ffi {
         symbols: [
@@ -26,7 +26,16 @@ Package {
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
             "bw2_test_ui_reject_headless",
-            "blood_win_hwnd_for_host"
+            "bw2_ui_test_host_lease_contract",
+            "bw2_ui_test_fail_next_environment_call",
+            "bw2_ui_test_fail_next_environment_callback",
+            "bw2_ui_test_fail_next_controller_call",
+            "bw2_ui_test_fail_next_controller_callback",
+            "bw2_ui_test_host_lease_status",
+            "bw2_ui_test_host_token_same_slot",
+            "bw2_ui_test_lease_acquire",
+            "bw2_ui_test_lease_is_live",
+            "bw2_ui_test_lease_release"
         ]
         windows: Link {
             lib_dirs: ["vendor/lib"]

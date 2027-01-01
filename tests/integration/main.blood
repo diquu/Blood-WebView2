@@ -38,6 +38,26 @@ extern service WebView2Ui {
     fn test_record(test_id: u32, passed: i32) = "bw2_ui_test_record"
     @target(os: "windows")
     fn host_is_live(host_token: u64) -> i32 = "bw2_ui_host_is_live"
+    @target(os: "windows")
+    fn test_host_lease_contract(host_token: u64) -> i32 = "bw2_ui_test_host_lease_contract"
+    @target(os: "windows")
+    fn test_fail_next_environment_call() = "bw2_ui_test_fail_next_environment_call"
+    @target(os: "windows")
+    fn test_fail_next_environment_callback() = "bw2_ui_test_fail_next_environment_callback"
+    @target(os: "windows")
+    fn test_fail_next_controller_call() = "bw2_ui_test_fail_next_controller_call"
+    @target(os: "windows")
+    fn test_fail_next_controller_callback() = "bw2_ui_test_fail_next_controller_callback"
+    @target(os: "windows")
+    fn test_host_lease_status(host_token: u64) -> i32 = "bw2_ui_test_host_lease_status"
+    @target(os: "windows")
+    fn test_host_token_same_slot(old_token: u64, new_token: u64) -> i32 = "bw2_ui_test_host_token_same_slot"
+    @target(os: "windows")
+    fn test_lease_acquire(host_token: u64, mut out_lease: u64) -> i32 = "bw2_ui_test_lease_acquire"
+    @target(os: "windows")
+    fn test_lease_is_live(lease: u64) -> i32 = "bw2_ui_test_lease_is_live"
+    @target(os: "windows")
+    fn test_lease_release(lease: u64) -> i32 = "bw2_ui_test_lease_release"
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
@@ -80,6 +100,95 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         return 21u8
     }
     WebView2Ui.test_record(0u32, 1i32)
+    let lease_contract_ok = WebView2Ui.test_host_lease_contract(host_token) == 0i32
+    WebView2Ui.test_record(13u32, if lease_contract_ok { 1i32 } else { 0i32 })
+
+    // Inject synchronous and asynchronous failures at each WebView2 creation
+    // boundary. Every path must return its host lease and drain callback contexts.
+    WebView2Ui.test_fail_next_environment_call()
+    let failed_environment_call_view = 0xABCDu64
+    let environment_call_failed = WebView2Ui.view_create(host_token, mut failed_environment_call_view) != 0i32
+        && failed_environment_call_view == 0u64
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_environment_callback()
+    let failed_environment_callback_view = 0u64
+    let environment_callback_created = WebView2Ui.view_create(
+        host_token, mut failed_environment_callback_view) == 0i32
+    let environment_callback_failed = false
+    if environment_callback_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_environment_callback_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                environment_callback_failed = true
+                break
+            }
+        }
+    }
+    let environment_callback_closed = environment_callback_created
+        && WebView2Ui.view_close(failed_environment_callback_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_controller_call()
+    let failed_controller_call_view = 0u64
+    let controller_call_created = WebView2Ui.view_create(
+        host_token, mut failed_controller_call_view) == 0i32
+    let controller_call_failed = false
+    if controller_call_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_controller_call_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                controller_call_failed = true
+                break
+            }
+        }
+    }
+    let controller_call_closed = controller_call_created
+        && WebView2Ui.view_close(failed_controller_call_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    WebView2Ui.test_fail_next_controller_callback()
+    let failed_controller_callback_view = 0u64
+    let controller_callback_created = WebView2Ui.view_create(
+        host_token, mut failed_controller_callback_view) == 0i32
+    let controller_callback_failed = false
+    if controller_callback_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let failed_state = -1i32
+            let failed_hr = 0i32
+            if WebView2Ui.view_get_state(
+                failed_controller_callback_view, mut failed_state, mut failed_hr) == 0i32
+                && failed_state == 3i32 {
+                controller_callback_failed = true
+                break
+            }
+        }
+    }
+    let controller_callback_closed = controller_callback_created
+        && WebView2Ui.view_close(failed_controller_callback_view) == 0i32
+        && WebView2Ui.pending_callbacks() == 0i32
+        && WebView2Ui.host_is_live(host_token) == 1i32
+
+    let failure_paths_ok = environment_call_failed
+        && environment_callback_failed && environment_callback_closed
+        && controller_call_failed && controller_call_closed
+        && controller_callback_failed && controller_callback_closed
+    WebView2Ui.test_record(18u32, if failure_paths_ok { 1i32 } else { 0i32 })
 
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
@@ -211,13 +320,154 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     }
     WebView2Ui.test_record(12u32, if repeated_cycles_ok { 1i32 } else { 0i32 })
 
+    // Two independent WebView2 controllers may share one pkg/ui parent. Closing
+    // one must not release the other's lease or destroy its controller.
+    let pair_a = 0u64
+    let pair_b = 0u64
+    let pair_a_created = WebView2Ui.view_create(host_token, mut pair_a) == 0i32
+    let pair_b_created = pair_a_created && WebView2Ui.view_create(host_token, mut pair_b) == 0i32
+    let pair_a_ready = false
+    let pair_b_ready = false
+    if pair_a_created && pair_b_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let state_a = -1i32
+            let state_b = -1i32
+            let hr_a = 0i32
+            let hr_b = 0i32
+            if WebView2Ui.view_get_state(pair_a, mut state_a, mut hr_a) == 0i32 && state_a == 2i32 {
+                pair_a_ready = true
+            }
+            if WebView2Ui.view_get_state(pair_b, mut state_b, mut hr_b) == 0i32 && state_b == 2i32 {
+                pair_b_ready = true
+            }
+            if pair_a_ready && pair_b_ready { break }
+        }
+    }
+    let pair_close_a = pair_a_created && WebView2Ui.view_close(pair_a) == 0i32
+    let pair_b_survives = pair_b_created && pair_b_ready
+        && WebView2Ui.view_get_state(pair_b, mut state, mut native_hr) == 0i32
+        && state == 2i32 && WebView2Ui.view_verify_visible(pair_b) == 0i32
+    let pair_close_b = pair_b_created && WebView2Ui.view_close(pair_b) == 0i32
+    let multiple_views_ok = pair_a_created && pair_b_created && pair_a_ready && pair_b_ready
+        && pair_close_a && pair_b_survives && pair_close_b
+        && WebView2Ui.pending_callbacks() == 0i32
+    WebView2Ui.test_record(16u32, if multiple_views_ok { 1i32 } else { 0i32 })
+
     // The parent remains owned by pkg/ui and is destroyed only after all views detach.
     window.close()
     let host_destroyed = WebView2Ui.host_is_live(host_token) == 0i32
         && WebView2Ui.pending_callbacks() == 0i32
     WebView2Ui.test_record(9u32, if repeated_cycles_ok && host_destroyed { 1i32 } else { 0i32 })
 
-    if ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    // Hold two independent native leases, request Window.close() while both are
+    // active, then prove the HWND stays valid until the final lease is released.
+    let deferred_window = ui.Window.open(
+        420.0,
+        300.0,
+        "Blood WebView2 — deferred host close",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let deferred_close_ok = false
+    let deferred_token_for_reuse = 0u64
+    if deferred_window.is_open() {
+        let deferred_token = deferred_window.host_handle()
+        deferred_token_for_reuse = deferred_token
+        let lease_a = 0u64
+        let lease_b = 0u64
+        let acquired_a = WebView2Ui.test_lease_acquire(deferred_token, mut lease_a) == 0i32
+        let acquired_b = acquired_a && WebView2Ui.test_lease_acquire(deferred_token, mut lease_b) == 0i32
+        if acquired_a && acquired_b {
+            deferred_window.close()
+            let held_after_close = WebView2Ui.test_host_lease_status(deferred_token) == 5i32
+                && WebView2Ui.test_lease_is_live(lease_a) == 1i32
+                && WebView2Ui.test_lease_is_live(lease_b) == 1i32
+            let first_release = WebView2Ui.test_lease_release(lease_a) == 0i32
+            let held_after_first = WebView2Ui.test_lease_is_live(lease_b) == 1i32
+            let second_release = WebView2Ui.test_lease_release(lease_b) == 0i32
+            let released_tokens_invalid = WebView2Ui.test_lease_is_live(lease_a) == 0i32
+                && WebView2Ui.test_lease_is_live(lease_b) == 0i32
+                && WebView2Ui.test_host_lease_status(deferred_token) == 2i32
+            deferred_close_ok = held_after_close && first_release && held_after_first
+                && second_release && released_tokens_invalid
+        } else {
+            if acquired_a { WebView2Ui.test_lease_release(lease_a) }
+            if deferred_window.is_open() { deferred_window.close() }
+        }
+    }
+    WebView2Ui.test_record(14u32, if deferred_close_ok { 1i32 } else { 0i32 })
+
+    // The adapter's own lease must pin a pkg/ui parent while an asynchronous
+    // WebView2 environment callback is pending. Close the parent first, then
+    // detach the view; a second pkg/ui window pumps the late, now-inert callback.
+    let attached_close_window = ui.Window.open(
+        440.0,
+        320.0,
+        "Blood WebView2 — close parent during async attach",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let attached_close_ok = false
+    if attached_close_window.is_open() {
+        let attached_close_token = attached_close_window.host_handle()
+        let pending_view = 0u64
+        let pending_created = WebView2Ui.view_create(attached_close_token, mut pending_view) == 0i32
+            && pending_view != 0u64
+        if pending_created {
+            attached_close_window.close()
+            let parent_close_deferred = WebView2Ui.test_host_lease_status(attached_close_token) == 5i32
+            let view_detached = WebView2Ui.view_close(pending_view) == 0i32
+            let parent_released = WebView2Ui.test_host_lease_status(attached_close_token) == 2i32
+            let callback_pump = ui.Window.open(
+                320.0,
+                240.0,
+                "Blood WebView2 — late callback pump",
+                ui.tokens.Theme.Dark,
+                ui.SurfaceMode.Standard {},
+            )
+            let callbacks_drained = false
+            if callback_pump.is_open() {
+                for _i in 0..600u64 {
+                    let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+                    let _ = callback_pump.poll(10u64, mut into)
+                    if WebView2Ui.pending_callbacks() == 0i32 {
+                        callbacks_drained = true
+                        break
+                    }
+                }
+                callback_pump.close()
+            }
+            attached_close_ok = parent_close_deferred && view_detached
+                && parent_released && callbacks_drained
+        } else {
+            attached_close_window.close()
+        }
+    }
+    WebView2Ui.test_record(15u32, if attached_close_ok { 1i32 } else { 0i32 })
+
+    // After closing a host, the table may reuse its slot but must advance the
+    // generation so the previous token can never alias the new window.
+    let reuse_window = ui.Window.open(
+        360.0,
+        260.0,
+        "Blood WebView2 — host generation reuse",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard {},
+    )
+    let generation_reuse_ok = false
+    if reuse_window.is_open() {
+        let reused_token = reuse_window.host_handle()
+        generation_reuse_ok = WebView2Ui.test_host_token_same_slot(
+                deferred_token_for_reuse, reused_token) == 1i32
+            && WebView2Ui.test_host_lease_status(deferred_token_for_reuse) == 2i32
+            && WebView2Ui.test_host_lease_status(reused_token) == 0i32
+        reuse_window.close()
+    }
+    WebView2Ui.test_record(17u32, if generation_reuse_ok { 1i32 } else { 0i32 })
+
+    if lease_contract_ok && failure_paths_ok && deferred_close_ok && attached_close_ok && multiple_views_ok && generation_reuse_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
