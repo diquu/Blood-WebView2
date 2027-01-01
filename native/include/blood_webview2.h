@@ -37,6 +37,7 @@ int32_t bw2_ui_view_get_state(uint64_t view, int32_t* out_state, int32_t* out_hr
 int32_t bw2_ui_view_resize_to_client(uint64_t view);
 int32_t bw2_ui_view_verify_visible(uint64_t view);
 int32_t bw2_ui_view_verify_bounds(uint64_t view);
+int32_t bw2_ui_view_test_dpi(uint64_t view);
 int32_t bw2_ui_view_navigate_smoke(uint64_t view);
 int32_t bw2_ui_view_get_navigation(uint64_t view, uint64_t* out_count, int32_t* out_hresult);
 int32_t bw2_ui_view_close(uint64_t view);
