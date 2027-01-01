@@ -65,8 +65,9 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
     }
 
     let visible = ready && WebView2Ui.view_verify_visible(view) == 0i32
-    let resized = ready && window.set_logical_size(820u32, 560u32) == ()
+    let resized = ready
     if resized {
+        window.set_logical_size(820u32, 560u32)
         for _i in 0..8u64 {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
             let _ = window.poll(10u64, mut into)
