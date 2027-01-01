@@ -32,7 +32,7 @@ The adapter borrows the HWND and never destroys it. Windowed pkg/ui close is own
 
 The prototype creates the controller asynchronously on the existing pkg/ui STA. A Win32 parent subclass synchronizes controller bounds on WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED. The existing Window.poll loop delivers WebView2 completion callbacks; the adapter starts no second message pump.
 
-Verified in [Windows x64 CI run 53071724683](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683): 44 standalone native assertions and 11 real pkg/ui assertions passed. Coverage includes headless/stale/zero host rejection, STA and owner-thread checks, asynchronous cancellation, controller visibility, automatic bounds synchronization, local navigation completion, cross-thread close rejection, callback drain and detach-before-parent-close.
+Verified in [Windows x64 CI run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683): 44 standalone native assertions and 13 real pkg/ui assertions passed (57 total). Coverage includes headless/stale/zero host rejection, STA and owner-thread checks, asynchronous cancellation, controller visibility, WM_DPICHANGED and automatic bounds synchronization, local navigation completion, cross-thread close rejection, callback drain, repeated attach/detach and detach-before-parent-close.
 
 ## Rendering and composition limitation
 
