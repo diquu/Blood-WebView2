@@ -48,6 +48,7 @@ public:
         test_navigation_and_script_matrix();
         test_web_message_roundtrips();
         test_controller_state_matrix();
+        test_failure_contracts();
         test_reload_and_navigation_stress();
         test_event_unregistration();
         test_controller_lifecycle_stress();
@@ -432,6 +433,15 @@ private:
             }
         }
         record("Five zoom-factor changes with read-back verification", zoom_ok);
+        controller_->put_ZoomFactor(1.0);
+    }
+
+    void test_failure_contracts() {
+        const HRESULT null_html = webview_->NavigateToString(nullptr);
+        record("Reject null HTML navigation input", null_html == E_INVALIDARG);
+
+        const HRESULT zero_zoom = controller_->put_ZoomFactor(0.0);
+        record("Reject non-positive zoom factor", zero_zoom == E_INVALIDARG);
         controller_->put_ZoomFactor(1.0);
     }
 
