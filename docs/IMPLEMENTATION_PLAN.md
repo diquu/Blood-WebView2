@@ -56,7 +56,7 @@ This is a maintained patch, not an upstream release. The patch must stay minimal
 - [x] Run the expanded Windows CI suite successfully against the patched real `pkg/ui` package; retain the CI run as acceptance evidence.
 - [x] Publish the supported Blood source revision, patch application steps and compatibility policy.
 
-### Core API delivered in M1
+### Further API scope (not claimed complete by M1)
 
 - Environment creation options and deterministic lifetime.
 - Controller creation against a leased existing host.
@@ -68,7 +68,7 @@ This is a maintained patch, not an upstream release. The patch must stay minimal
 ### M1 acceptance criteria
 
 - The adapter no longer links to an internal Blood implementation symbol.
-- The real pkg/ui host reference cannot be destroyed while an attached view or async callback still holds its lease.
+- The real pkg/ui host reference cannot be destroyed while an attached view may access it; late callback contexts are inert before the view releases its lease.
 - Stale, headless, closing and wrong-thread cases fail safely.
 - Attach, resize/DPI, navigation and detach tests pass against the actual supported pkg/ui implementation.
 - Static ABI checks and dynamic Windows x64 tests pass.
