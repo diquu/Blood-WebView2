@@ -40,6 +40,7 @@ int32_t bw2_ui_view_verify_bounds(uint64_t view);
 int32_t bw2_ui_view_navigate_smoke(uint64_t view);
 int32_t bw2_ui_view_get_navigation(uint64_t view, uint64_t* out_count, int32_t* out_hresult);
 int32_t bw2_ui_view_close(uint64_t view);
+int32_t bw2_ui_pending_callbacks(void);
 
 #ifdef __cplusplus
 }
