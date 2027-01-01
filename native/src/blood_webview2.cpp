@@ -86,7 +86,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
 }
 } // namespace
 
-extern "C" int32_t bw2_run_demo(void) {
+extern "C" int32_t bw2_run_demo(void) try {
     const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(com_hr)) return 1;
 
@@ -193,4 +193,6 @@ extern "C" int32_t bw2_run_demo(void) {
     host.environment.Reset();
     CoUninitialize();
     return message_result == -1 ? 5 : 0;
+} catch (...) {
+    return 1;
 }
