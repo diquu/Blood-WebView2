@@ -41,6 +41,8 @@ extern service WebView2Ui {
     @target(os: "windows")
     fn test_host_lease_contract(host_token: u64) -> i32 = "bw2_ui_test_host_lease_contract"
     @target(os: "windows")
+    fn test_host_lease_status(host_token: u64) -> i32 = "bw2_ui_test_host_lease_status"
+    @target(os: "windows")
     fn test_lease_acquire(host_token: u64, mut out_lease: u64) -> i32 = "bw2_ui_test_lease_acquire"
     @target(os: "windows")
     fn test_lease_is_live(lease: u64) -> i32 = "bw2_ui_test_lease_is_live"
@@ -245,13 +247,15 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         let acquired_b = acquired_a && WebView2Ui.test_lease_acquire(deferred_token, mut lease_b) == 0i32
         if acquired_a && acquired_b {
             deferred_window.close()
-            let held_after_close = WebView2Ui.test_lease_is_live(lease_a) == 1i32
+            let held_after_close = WebView2Ui.test_host_lease_status(deferred_token) == 5i32
+                && WebView2Ui.test_lease_is_live(lease_a) == 1i32
                 && WebView2Ui.test_lease_is_live(lease_b) == 1i32
             let first_release = WebView2Ui.test_lease_release(lease_a) == 0i32
             let held_after_first = WebView2Ui.test_lease_is_live(lease_b) == 1i32
             let second_release = WebView2Ui.test_lease_release(lease_b) == 0i32
             let released_tokens_invalid = WebView2Ui.test_lease_is_live(lease_a) == 0i32
                 && WebView2Ui.test_lease_is_live(lease_b) == 0i32
+                && WebView2Ui.test_host_lease_status(deferred_token) == 2i32
             deferred_close_ok = held_after_close && first_release && held_after_first
                 && second_release && released_tokens_invalid
         } else {
