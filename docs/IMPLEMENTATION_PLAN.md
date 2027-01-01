@@ -10,10 +10,10 @@ Tasks:
 - Pin the Blood compiler revision/toolchain used for the experiment.
 - Confirm Windows x64 compilation and link behavior.
 - Confirm the supported Blood FFI declarations and callback ABI.
-- Inspect the current `pkg/ui` native-window API and verify how to obtain a valid HWND (or identify the smallest supported host-window alternative).
+- Inspect the exact pinned `pkg/ui` native-window implementation. In Blood 0.0.29, `Window.host_handle()` is a generation-tagged opaque host-table token, not an HWND; `WinShell` privately owns the HWND and owner thread. There is no supported public HWND accessor or child-view contract. Do not cast the token. Track the required narrow Windows child-view bridge separately in [Decision 0002](decisions/0002-pkg-ui-hwnd-bridge.md).
 - Build a minimal C++ adapter using the official WebView2 SDK.
 - Establish COM apartment initialization and a UI-thread message pump.
-- Create an environment and controller, attach to a real host window, navigate to a local test page, then close cleanly.
+- Create an environment and controller on a test HWND, navigate to a local test page, then close cleanly. The existing green CI suite proves this standalone host path only. A separate `pkg/ui` child-view integration remains blocked on the native host bridge and placement contract.
 - Verify callback lifetime, COM reference ownership and error propagation.
 - Record exact SDK/runtime/compiler versions and build steps.
 - Run a Blood-launched Windows integration test matrix covering navigation events, JavaScript, string/JSON messaging, payload sizes and ordering, bounds, visibility, zoom, reload, invalid inputs, and repeated controller/environment teardown.
@@ -21,7 +21,7 @@ Tasks:
 
 **Exit criteria:**
 - A reproducible Windows x64 build from a clean checkout.
-- A Blood-driven demo visibly embeds WebView2 in a native host window.
+- A Blood-driven demo visibly embeds WebView2 in a native host window. The current standalone demo and hidden-HWND suite do not satisfy the `pkg/ui` child-view integration requirement.
 - Navigation and deterministic teardown work.
 - No known leaked COM references or callbacks after teardown in repeated controller/environment lifecycle tests.
 - The dynamic integration suite passes on the pinned Windows x64 CI toolchain.
