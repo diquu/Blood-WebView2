@@ -41,6 +41,14 @@ extern service WebView2Ui {
     @target(os: "windows")
     fn test_host_lease_contract(host_token: u64) -> i32 = "bw2_ui_test_host_lease_contract"
     @target(os: "windows")
+    fn test_fail_next_environment_call() = "bw2_ui_test_fail_next_environment_call"
+    @target(os: "windows")
+    fn test_fail_next_environment_callback() = "bw2_ui_test_fail_next_environment_callback"
+    @target(os: "windows")
+    fn test_fail_next_controller_call() = "bw2_ui_test_fail_next_controller_call"
+    @target(os: "windows")
+    fn test_fail_next_controller_callback() = "bw2_ui_test_fail_next_controller_callback"
+    @target(os: "windows")
     fn test_host_lease_status(host_token: u64) -> i32 = "bw2_ui_test_host_lease_status"
     @target(os: "windows")
     fn test_host_token_same_slot(old_token: u64, new_token: u64) -> i32 = "bw2_ui_test_host_token_same_slot"
