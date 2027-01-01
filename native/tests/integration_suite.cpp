@@ -811,7 +811,11 @@ DWORD WINAPI wrong_thread_probe_proc(void* raw) {
 
 extern "C" int32_t bw2_test_ui_wrong_thread(uint64_t host_token) {
     if (host_token == 0) return BW2_E_INVALID_ARGUMENT;
-    WrongThreadProbe probe{host_token};
+    // Static storage keeps the worker context valid even if the bounded wait expires.
+    static WrongThreadProbe probe{};
+    probe.host_token = host_token;
+    probe.result = BW2_E_COM_FAILURE;
+    probe.returned_view = 0;
     HANDLE thread = CreateThread(nullptr, 0, wrong_thread_probe_proc, &probe, 0, nullptr);
     if (!thread) return BW2_E_COM_FAILURE;
     const DWORD wait = WaitForSingleObject(thread, 5000);
