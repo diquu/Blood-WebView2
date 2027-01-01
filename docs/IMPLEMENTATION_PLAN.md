@@ -16,13 +16,13 @@ Completed evidence:
 - Proved the actual pkg/ui host path using Blood 0.0.29's internal blood_win_hwnd_for_host resolver. This is intentionally a version-pinned feasibility technique, not a supported public API or a long-term compatibility promise.
 - Validated the host token, live HWND, process and owner thread; rejected zero/stale/headless tokens, MTA calls and wrong-thread operations.
 - Created the environment and controller asynchronously on the pkg/ui STA. The parent HWND remains caller-owned; the adapter owns only WebView2 COM references.
-- Added a parent HWND subclass that tracks WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED, keeping a bounded inset child rectangle aligned with the client area.
+- Added a parent HWND subclass that tracks WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED, keeping a bounded inset child rectangle aligned with the client area. An explicit WM_DPICHANGED test and repeated pkg/ui attach/resize/detach cycles pass.
 - Proved that Window.poll services WebView2 callbacks on the existing UI message pump. No second message loop or second top-level host is created for attached mode.
 - Proved cancellation while environment creation is pending, callback drain, wrong-thread close rejection, navigation completion, and detach-before-Window.close().
 - Ran the standalone native runtime suite and the pkg/ui attachment suite from the Blood integration executable.
 - Recorded the actual WebView2 Runtime version in CI and uploaded the executable and test log as an Actions artifact.
 
-**Verified CI:** [run 53071724683](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit da93c626dd3e2f709327829555da6ae4fb8585ca. Result: **44 native assertions + 11 pkg/ui assertions = 55 passed, 0 failed**.
+**Verified CI:** [run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit b929f9b2f3003b58bb7c9a03a1c6e27b2775e3ab. Result: **44 native assertions + 13 pkg/ui assertions = 57 passed, 0 failed**.
 
 **M0 boundaries that remain explicit:**
 - The HWND resolver is an internal symbol in pinned Blood 0.0.29. It must be replaced by a supported, lifetime-safe public pkg/ui host contract before claiming general compatibility with future Blood releases.
