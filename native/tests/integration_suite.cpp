@@ -1,0 +1,482 @@
+#include <windows.h>
+#include <wrl.h>
+#include <WebView2.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+constexpr wchar_t kTestWindowClass[] = L"BloodWebView2IntegrationWindow";
+
+void pump_messages() {
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT) continue;
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+}
+
+LRESULT CALLBACK test_window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_CLOSE) {
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    if (message == WM_DESTROY) return 0;
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+class IntegrationSuite {
+public:
+    int run() {
+        std::printf("Blood WebView2 dynamic integration suite\n");
+        if (!initialize_com()) return finish();
+        if (!create_host_window()) return finish();
+        if (!create_environment()) return finish();
+        if (!create_controller()) return finish();
+
+        test_navigation_and_script_matrix();
+        test_web_message_roundtrips();
+        test_controller_state_matrix();
+        test_reload_and_navigation_stress();
+        test_event_unregistration();
+        test_controller_lifecycle_stress();
+
+        cleanup();
+        return finish();
+    }
+
+private:
+    int passed_ = 0;
+    int failed_ = 0;
+    bool com_initialized_ = false;
+    HWND hwnd_ = nullptr;
+    ComPtr<ICoreWebView2Environment> environment_;
+    ComPtr<ICoreWebView2Controller> controller_;
+    ComPtr<ICoreWebView2> webview_;
+    EventRegistrationToken navigation_token_{};
+    EventRegistrationToken message_token_{};
+    bool has_navigation_token_ = false;
+    bool has_message_token_ = false;
+    int navigation_count_ = 0;
+    HRESULT navigation_result_ = E_PENDING;
+    std::vector<std::wstring> messages_;
+    std::wstring last_message_source_;
+
+    template <typename Predicate>
+    bool wait_for(Predicate predicate, DWORD timeout_ms = 15000) {
+        const auto deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+        while (std::chrono::steady_clock::now() < deadline) {
+            pump_messages();
+            if (predicate()) return true;
+            MsgWaitForMultipleObjectsEx(0, nullptr, 10, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
+        pump_messages();
+        return predicate();
+    }
+
+    void record(const char* name, bool ok) {
+        if (ok) {
+            ++passed_;
+            std::printf("[PASS] %s\n", name);
+        } else {
+            ++failed_;
+            std::printf("[FAIL] %s\n", name);
+        }
+    }
+
+    bool initialize_com() {
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (FAILED(hr)) {
+            record("STA COM initialization", false);
+            return false;
+        }
+        com_initialized_ = true;
+        record("STA COM initialization", true);
+        return true;
+    }
+
+    bool create_host_window() {
+        HINSTANCE instance = GetModuleHandleW(nullptr);
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = test_window_proc;
+        wc.hInstance = instance;
+        wc.lpszClassName = kTestWindowClass;
+        RegisterClassW(&wc);
+        hwnd_ = CreateWindowExW(
+            0, kTestWindowClass, L"Blood WebView2 integration tests",
+            WS_OVERLAPPEDWINDOW, 80, 80, 960, 720,
+            nullptr, nullptr, instance, nullptr);
+        record("Create hidden native host HWND", hwnd_ != nullptr);
+        return hwnd_ != nullptr;
+    }
+
+    bool create_environment() {
+        bool completed = false;
+        HRESULT result = E_PENDING;
+        const HRESULT call = CreateCoreWebView2EnvironmentWithOptions(
+            nullptr, nullptr, nullptr,
+            Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+                [this, &completed, &result](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
+                    result = hr;
+                    if (SUCCEEDED(hr) && env) environment_ = env;
+                    completed = true;
+                    return S_OK;
+                }).Get());
+        const bool ready = SUCCEEDED(call) && wait_for([&] { return completed; }, 30000);
+        const bool ok = ready && SUCCEEDED(result) && environment_;
+        record("Create WebView2 environment asynchronously", ok);
+        return ok;
+    }
+
+    bool create_controller() {
+        bool completed = false;
+        HRESULT result = E_PENDING;
+        const HRESULT call = environment_->CreateCoreWebView2Controller(
+            hwnd_,
+            Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                [this, &completed, &result](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+                    result = hr;
+                    if (SUCCEEDED(hr) && controller) {
+                        controller_ = controller;
+                        controller_->get_CoreWebView2(&webview_);
+                    }
+                    completed = true;
+                    return S_OK;
+                }).Get());
+        const bool ready = SUCCEEDED(call) && wait_for([&] { return completed; }, 30000);
+        const bool ok = ready && SUCCEEDED(result) && controller_ && webview_;
+        record("Create WebView2 controller and CoreWebView2", ok);
+        if (!ok) return false;
+
+        RECT bounds{0, 0, 960, 720};
+        const bool bounds_ok = SUCCEEDED(controller_->put_Bounds(bounds));
+        record("Set initial controller bounds", bounds_ok);
+
+        const HRESULT nav_hr = webview_->add_NavigationCompleted(
+            Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                    BOOL success = FALSE;
+                    args->get_IsSuccess(&success);
+                    navigation_result_ = success ? S_OK : E_FAIL;
+                    ++navigation_count_;
+                    return S_OK;
+                }).Get(), &navigation_token_);
+        has_navigation_token_ = SUCCEEDED(nav_hr);
+
+        const HRESULT msg_hr = webview_->add_WebMessageReceived(
+            Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                    LPWSTR raw = nullptr;
+                    const HRESULT string_hr = args->TryGetWebMessageAsString(&raw);
+                    if (SUCCEEDED(string_hr) && raw) {
+                        messages_.emplace_back(raw);
+                        CoTaskMemFree(raw);
+                    } else {
+                        LPWSTR json = nullptr;
+                        if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
+                            messages_.emplace_back(json);
+                            CoTaskMemFree(json);
+                        }
+                    }
+                    LPWSTR source = nullptr;
+                    if (SUCCEEDED(args->get_Source(&source)) && source) {
+                        last_message_source_ = source;
+                        CoTaskMemFree(source);
+                    }
+                    return S_OK;
+                }).Get(), &message_token_);
+        has_message_token_ = SUCCEEDED(msg_hr);
+        record("Register navigation and web-message event handlers", has_navigation_token_ && has_message_token_);
+        return bounds_ok && has_navigation_token_ && has_message_token_;
+    }
+
+    bool navigate_html(const std::wstring& html, int expected_increment = 1) {
+        const int before = navigation_count_;
+        const HRESULT hr = webview_->NavigateToString(html.c_str());
+        if (FAILED(hr)) return false;
+        return wait_for([&] { return navigation_count_ >= before + expected_increment; }) &&
+            SUCCEEDED(navigation_result_);
+    }
+
+    bool execute_script(const std::wstring& script, std::wstring& result_text) {
+        bool completed = false;
+        HRESULT result = E_PENDING;
+        const HRESULT call = webview_->ExecuteScript(
+            script.c_str(),
+            Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+                [&completed, &result, &result_text](HRESULT hr, LPCWSTR json) -> HRESULT {
+                    result = hr;
+                    result_text = json ? json : L"";
+                    completed = true;
+                    return S_OK;
+                }).Get());
+        return SUCCEEDED(call) && wait_for([&] { return completed; }) && SUCCEEDED(result);
+    }
+
+    bool wait_for_message(std::size_t old_count, const std::wstring& expected) {
+        return wait_for([&] { return messages_.size() > old_count; }) &&
+            messages_.back() == expected;
+    }
+
+    void test_navigation_and_script_matrix() {
+        const std::wstring bridge =
+            L"<html><head><title>Blood WebView2 test</title></head>"
+            L"<body><main id='app' data-case='initial'>ready</main>"
+            L"<script>window.chrome.webview.addEventListener('message',"
+            L"e=>window.chrome.webview.postMessage(String(e.data)));</script>"
+            L"</body></html>";
+        record("NavigateToString and receive NavigationCompleted", navigate_html(bridge));
+
+        struct ScriptCase { const wchar_t* name; const wchar_t* script; const wchar_t* expected; };
+        const ScriptCase cases[] = {
+            { "document title", L"document.title", L"\"Blood WebView2 test\"" },
+            { "DOM text", L"document.getElementById('app').textContent", L"\"ready\"" },
+            { "DOM dataset", L"document.getElementById('app').dataset.case", L"\"initial\"" },
+            { "JavaScript arithmetic", L"6 * 7", L"42" },
+            { "JavaScript Unicode", L"'Blood-λ-世界-🚀'", L"\"Blood-λ-世界-🚀\"" },
+            { "JavaScript JSON value", L"JSON.stringify({ok:true,n:3})", L"\"{\\\"ok\\\":true,\\\"n\\\":3}\"" }
+        };
+
+        for (const auto& item : cases) {
+            std::wstring value;
+            const bool executed = execute_script(item.script, value);
+            record(item.name, executed && value == item.expected);
+        }
+
+        bool all_dynamic_pages = true;
+        for (int i = 0; i < 8; ++i) {
+            const std::wstring marker = L"cycle-" + std::to_wstring(i);
+            const std::wstring html =
+                L"<html><head><title>" + marker +
+                L"</title></head><body data-cycle='" + std::to_wstring(i) +
+                L"'>" + marker + L"</body></html>";
+            if (!navigate_html(html)) {
+                all_dynamic_pages = false;
+                break;
+            }
+            std::wstring title;
+            if (!execute_script(L"document.title", title) ||
+                title != L"\"" + marker + L"\"") {
+                all_dynamic_pages = false;
+                break;
+            }
+        }
+        record("Eight dynamic HTML navigation and DOM verification cycles", all_dynamic_pages);
+    }
+
+    void test_web_message_roundtrips() {
+        const std::wstring html =
+            L"<html><body><script>"
+            L"window.chrome.webview.addEventListener('message',e=>"
+            L"window.chrome.webview.postMessage(String(e.data)));"
+            L"</script>message bridge</body></html>";
+        const bool page_ready = navigate_html(html);
+        record("Prepare local page for bidirectional messaging", page_ready);
+        if (!page_ready) return;
+
+        const std::vector<std::wstring> payloads = {
+            L"", L"x", L"short-message", L"unicode-λ-世界-🚀",
+            std::wstring(32, L'a'), std::wstring(1024, L'b'), std::wstring(16384, L'c')
+        };
+        bool all_roundtrips = true;
+        for (const auto& payload : payloads) {
+            const std::size_t before = messages_.size();
+            if (FAILED(webview_->PostWebMessageAsString(payload.c_str())) ||
+                !wait_for_message(before, payload)) {
+                all_roundtrips = false;
+                break;
+            }
+        }
+        record("Seven host-to-page-to-host message roundtrips (empty, short, Unicode, 32 B, 1 KiB, 16 KiB)", all_roundtrips);
+
+        const std::size_t before = messages_.size();
+        std::wstring script_result;
+        const bool sent = execute_script(
+            L"window.chrome.webview.postMessage('page-to-host-dynamic')", script_result);
+        const bool received = sent && wait_for_message(before, L"page-to-host-dynamic");
+        record("Page-to-host message delivery from ExecuteScript", received);
+
+        bool source_available = !last_message_source_.empty();
+        record("WebMessageReceived exposes message source URI", source_available);
+    }
+
+    void test_controller_state_matrix() {
+        bool visibility_ok = true;
+        for (int i = 0; i < 6; ++i) {
+            const BOOL wanted = (i % 2) ? TRUE : FALSE;
+            BOOL actual = !wanted;
+            if (FAILED(controller_->put_IsVisible(wanted)) ||
+                FAILED(controller_->get_IsVisible(&actual)) || actual != wanted) {
+                visibility_ok = false;
+                break;
+            }
+        }
+        record("Six visibility transitions with read-back verification", visibility_ok);
+        controller_->put_IsVisible(TRUE);
+
+        bool bounds_ok = true;
+        for (int i = 0; i < 6; ++i) {
+            const LONG width = 640 + i * 73;
+            const LONG height = 480 + i * 41;
+            RECT wanted{0, 0, width, height};
+            RECT actual{};
+            if (FAILED(controller_->put_Bounds(wanted)) ||
+                FAILED(controller_->get_Bounds(&actual)) ||
+                actual.left != wanted.left || actual.top != wanted.top ||
+                actual.right != wanted.right || actual.bottom != wanted.bottom) {
+                bounds_ok = false;
+                break;
+            }
+        }
+        record("Six controller bounds changes with exact read-back", bounds_ok);
+
+        bool zoom_ok = true;
+        const double zooms[] = {0.8, 1.0, 1.25, 1.5, 2.0};
+        for (double wanted : zooms) {
+            double actual = 0.0;
+            if (FAILED(controller_->put_ZoomFactor(wanted)) ||
+                FAILED(controller_->get_ZoomFactor(&actual)) ||
+                std::fabs(actual - wanted) > 0.001) {
+                zoom_ok = false;
+                break;
+            }
+        }
+        record("Five zoom-factor changes with read-back verification", zoom_ok);
+        controller_->put_ZoomFactor(1.0);
+    }
+
+    void test_reload_and_navigation_stress() {
+        const bool initial = navigate_html(
+            L"<html><head><title>reload-test</title></head><body>stable</body></html>");
+        bool reload_ok = initial;
+        for (int i = 0; i < 3 && reload_ok; ++i) {
+            const int before = navigation_count_;
+            const HRESULT hr = webview_->Reload();
+            reload_ok = SUCCEEDED(hr) &&
+                wait_for([&] { return navigation_count_ > before; }) &&
+                SUCCEEDED(navigation_result_);
+        }
+        record("Three WebView2 reload operations with completion events", reload_ok);
+
+        bool navigation_ok = true;
+        for (int i = 0; i < 5; ++i) {
+            const std::wstring marker = L"stress-" + std::to_wstring(i);
+            const std::wstring html = L"<html><head><title>" + marker +
+                L"</title></head><body>" + marker + L"</body></html>";
+            std::wstring title;
+            if (!navigate_html(html) || !execute_script(L"document.title", title) ||
+                title != L"\"" + marker + L"\"") {
+                navigation_ok = false;
+                break;
+            }
+        }
+        record("Five additional navigation/script stress iterations", navigation_ok);
+    }
+
+    void test_event_unregistration() {
+        if (!has_message_token_) {
+            record("Remove WebMessageReceived event handler", false);
+            return;
+        }
+        const HRESULT remove_hr = webview_->remove_WebMessageReceived(message_token_);
+        has_message_token_ = false;
+        const std::size_t before = messages_.size();
+        std::wstring script_result;
+        const bool execute_ok = execute_script(
+            L"window.chrome.webview.postMessage('must-not-reach-removed-handler')",
+            script_result);
+        wait_for([&] { return false; }, 250);
+        const bool ok = SUCCEEDED(remove_hr) && execute_ok && messages_.size() == before;
+        record("Unregister WebMessageReceived and verify no further callback", ok);
+    }
+
+    void close_controller() {
+        if (has_message_token_ && webview_) {
+            webview_->remove_WebMessageReceived(message_token_);
+            has_message_token_ = false;
+        }
+        if (has_navigation_token_ && webview_) {
+            webview_->remove_NavigationCompleted(navigation_token_);
+            has_navigation_token_ = false;
+        }
+        webview_.Reset();
+        if (controller_) controller_->Close();
+        controller_.Reset();
+    }
+
+    bool create_controller_silent() {
+        bool completed = false;
+        HRESULT result = E_PENDING;
+        const HRESULT call = environment_->CreateCoreWebView2Controller(
+            hwnd_,
+            Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                [this, &completed, &result](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+                    result = hr;
+                    if (SUCCEEDED(hr) && controller) {
+                        controller_ = controller;
+                        controller_->get_CoreWebView2(&webview_);
+                    }
+                    completed = true;
+                    return S_OK;
+                }).Get());
+        return SUCCEEDED(call) && wait_for([&] { return completed; }, 30000) &&
+            SUCCEEDED(result) && controller_ && webview_;
+    }
+
+    void test_controller_lifecycle_stress() {
+        close_controller();
+        bool cycles_ok = true;
+        for (int i = 0; i < 4; ++i) {
+            if (!create_controller_silent()) {
+                cycles_ok = false;
+                break;
+            }
+            std::wstring html = L"<html><body>lifecycle-" + std::to_wstring(i) + L"</body></html>";
+            const bool nav_ok = SUCCEEDED(webview_->NavigateToString(html.c_str())) &&
+                wait_for([&] {
+                    LPWSTR uri = nullptr;
+                    const bool got = SUCCEEDED(webview_->get_Source(&uri)) && uri != nullptr;
+                    if (uri) CoTaskMemFree(uri);
+                    return got;
+                }, 15000);
+            if (!nav_ok) cycles_ok = false;
+            close_controller();
+            if (!cycles_ok) break;
+        }
+        record("Four controller create/navigate/close lifecycle cycles on one environment", cycles_ok);
+    }
+
+    void cleanup() {
+        close_controller();
+        environment_.Reset();
+        if (hwnd_ && IsWindow(hwnd_)) DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+        if (com_initialized_) {
+            CoUninitialize();
+            com_initialized_ = false;
+        }
+    }
+
+    int finish() {
+        std::printf("RESULT: %d passed, %d failed\n", passed_, failed_);
+        return failed_ == 0 && passed_ > 0 ? 0 : 1;
+    }
+};
+
+} // namespace
+
+extern "C" int32_t bw2_run_integration_tests(void) {
+    IntegrationSuite suite;
+    return static_cast<int32_t>(suite.run());
+}
