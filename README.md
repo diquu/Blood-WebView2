@@ -19,7 +19,7 @@ This first spike uses a standalone Win32 host. It does **not yet** obtain an HWN
 
 ## Build through GitHub Actions
 
-The [Windows x64 workflow](.github/workflows/windows.yml) runs on GitHub-hosted Windows runners. It installs Blood, downloads a pinned WebView2 SDK NuGet package, builds the native adapter with CMake, and compiles the Blood example.
+The [Windows x64 workflow](.github/workflows/windows.yml) runs on GitHub-hosted Windows runners. It pins Blood 0.0.29 and the documented WebView2 Release SDK 1.0.4402.50, installs the Evergreen Runtime, builds the native adapter with CMake, checks and compiles the Blood example, then compiles and runs the dynamic integration suite.
 
 To run it manually, open the repository's **Actions → Windows x64 → Run workflow** page. Pull requests and pushes to `main` also trigger it.
 
