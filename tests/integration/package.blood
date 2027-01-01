@@ -20,6 +20,8 @@ Package {
             "bw2_ui_view_close",
             "bw2_ui_pending_callbacks",
             "bw2_test_ui_wrong_thread",
+            "bw2_test_ui_wrong_thread_close",
+            "bw2_test_ui_reject_mta",
             "blood_win_hwnd_for_host"
         ]
         windows: Link {
