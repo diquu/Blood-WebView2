@@ -769,14 +769,20 @@ extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_
         (void)blood_ui_win_host_lease_release(lease);
         return kHostUnavailable;
     }
+    bool inserted = false;
     try {
-        std::lock_guard<std::mutex> lock(g_test_leases_mutex);
-        const auto inserted = g_test_leases.emplace(lease, TestLeaseProbe{static_cast<HWND>(hwnd), static_cast<DWORD>(owner_thread)});
-        if (!inserted.second) {
-            (void)blood_ui_win_host_lease_release(lease);
-            return kComFailure;
+        {
+            std::lock_guard<std::mutex> lock(g_test_leases_mutex);
+            inserted = g_test_leases.emplace(
+                lease, TestLeaseProbe{static_cast<HWND>(hwnd), static_cast<DWORD>(owner_thread)}).second;
         }
     } catch (...) {
+        (void)blood_ui_win_host_lease_release(lease);
+        return kComFailure;
+    }
+    if (!inserted) {
+        // The final lease release may synchronously destroy the pkg/ui host.
+        // Keep it outside the test registry lock just like production teardown.
         (void)blood_ui_win_host_lease_release(lease);
         return kComFailure;
     }
