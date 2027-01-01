@@ -69,6 +69,10 @@ std::unordered_map<uint64_t, std::shared_ptr<View>> g_views;
 std::atomic<uint64_t> g_next_handle{1};
 std::atomic<int32_t> g_pending_callbacks{0};
 
+struct TestLeaseProbe { HWND hwnd = nullptr; DWORD owner_thread = 0; };
+std::mutex g_test_leases_mutex;
+std::unordered_map<uint64_t, TestLeaseProbe> g_test_leases;
+
 struct PendingCallback {
     ~PendingCallback() { g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed); }
 };
@@ -624,6 +628,13 @@ extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_
         (void)blood_ui_win_host_lease_release(lease);
         return kHostUnavailable;
     }
+    try {
+        std::lock_guard<std::mutex> lock(g_test_leases_mutex);
+        g_test_leases.emplace(lease, TestLeaseProbe{static_cast<HWND>(hwnd), static_cast<DWORD>(owner_thread)});
+    } catch (...) {
+        (void)blood_ui_win_host_lease_release(lease);
+        return kComFailure;
+    }
     *out_lease = lease;
     return kOk;
 } catch (...) {
@@ -632,16 +643,28 @@ extern "C" int32_t bw2_ui_test_lease_acquire(uint64_t host_token, uint64_t* out_
 
 extern "C" int32_t bw2_ui_test_lease_is_live(uint64_t lease) try {
     if (lease == 0) return 0;
-    // The lease API is owner-thread-affine. Its registry keeps the HWND borrowed.
-    // This probe is test-only and never returns the raw HWND through Blood FFI.
-    return blood_ui_win_host_lease_test_is_live(lease) ? 1 : 0;
+    // The probe map is test-only and never returns the raw HWND through Blood FFI.
+    std::lock_guard<std::mutex> lock(g_test_leases_mutex);
+    const auto it = g_test_leases.find(lease);
+    if (it == g_test_leases.end() || it->second.owner_thread != GetCurrentThreadId()) return 0;
+    return it->second.hwnd && IsWindow(it->second.hwnd) ? 1 : 0;
 } catch (...) {
     return 0;
 }
 
 extern "C" int32_t bw2_ui_test_lease_release(uint64_t lease) try {
+    {
+        std::lock_guard<std::mutex> lock(g_test_leases_mutex);
+        const auto it = g_test_leases.find(lease);
+        if (it == g_test_leases.end()) return kInvalidHandle;
+        if (it->second.owner_thread != GetCurrentThreadId()) return kWrongThread;
+    }
     const auto result = blood_ui_win_host_lease_release(lease);
-    if (result == BLOOD_UI_WIN_HOST_LEASE_OK) return kOk;
+    if (result == BLOOD_UI_WIN_HOST_LEASE_OK) {
+        std::lock_guard<std::mutex> lock(g_test_leases_mutex);
+        g_test_leases.erase(lease);
+        return kOk;
+    }
     if (result == BLOOD_UI_WIN_HOST_LEASE_WRONG_THREAD) return kWrongThread;
     return kInvalidHandle;
 } catch (...) {
