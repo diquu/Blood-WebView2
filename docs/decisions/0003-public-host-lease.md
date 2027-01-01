@@ -113,6 +113,6 @@ Tests must be split between deterministic hidden/native host tests and a separat
 
 ## Compatibility and release policy
 
-M1 is accepted for the explicitly maintained downstream patch against Blood 0.0.29 commit `e81cbcb1b714fe58b5f7105029795fb684385674`. The complete static/dynamic Windows x64 matrix passed in [CI run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917): 44 native and 19 pkg/ui assertions, 63 total, 0 failures. The workflow builds the actual patched `pkg/ui` source; it does not use a fake provider or a shim around the old internal resolver.
+M1 is accepted for the explicitly maintained downstream patch against Blood 0.0.29 commit `e81cbcb1b714fe58b5f7105029795fb684385674`. The complete static/dynamic Windows x64 matrix passed in [CI run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349): 44 native and 19 pkg/ui assertions, 63 total, 0 failures. The workflow builds the actual patched `pkg/ui` source; it does not use a fake provider or a shim around the old internal resolver.
 
 This is not an upstream Blood API or a compatibility promise from the Blood maintainers. The project owns the patch maintenance cost: every Blood version change requires reviewing host-table generation, borrow/deferred-close semantics, Windows shell ownership and the full test matrix before changing the pin. If the patch cannot be maintained or an equivalent upstream API is adopted, compare semantics and tests before replacing it. Never silently fall back to the private HWND resolver.
