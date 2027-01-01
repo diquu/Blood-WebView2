@@ -16,12 +16,15 @@ Tasks:
 - Create an environment and controller, attach to a real host window, navigate to a local test page, then close cleanly.
 - Verify callback lifetime, COM reference ownership and error propagation.
 - Record exact SDK/runtime/compiler versions and build steps.
+- Run a Blood-launched Windows integration test matrix covering navigation events, JavaScript, string/JSON messaging, payload sizes and ordering, bounds, visibility, zoom, reload, invalid inputs, and repeated controller/environment teardown.
+- Preserve per-case test output as a GitHub Actions artifact.
 
 **Exit criteria:**
 - A reproducible Windows x64 build from a clean checkout.
 - A Blood-driven demo visibly embeds WebView2 in a native host window.
 - Navigation and deterministic teardown work.
-- No known leaked COM references or callbacks after teardown in repeated lifecycle tests.
+- No known leaked COM references or callbacks after teardown in repeated controller/environment lifecycle tests.
+- The dynamic integration suite passes on the pinned Windows x64 CI toolchain.
 - All unverified assumptions are documented.
 
 **Do not do in M0:** design a broad convenience API, implement every WebView2 interface, or claim performance superiority.
