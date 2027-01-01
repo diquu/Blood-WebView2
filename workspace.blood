@@ -6,6 +6,7 @@ Workspace {
         ".blood-upstream/pkg/color",
         ".blood-upstream/pkg/gpu",
         ".blood-upstream/pkg/motion",
+        ".blood-upstream/pkg/verify",
         ".blood-upstream/pkg/ui",
         ".blood-upstream/pkg/ui/authority",
         ".blood-upstream/pkg/ui/doc",
