@@ -1,5 +1,9 @@
 name: Windows x64
 
+concurrency:
+  group: windows-x64-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
@@ -21,7 +25,7 @@ jobs:
         run: |
           $installer = Join-Path $env:RUNNER_TEMP "blood-install.ps1"
           Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1" -OutFile $installer
-          & $installer -Version latest -NoPathUpdate
+          & $installer -Version 0.0.29 -NoPathUpdate
           if ($LASTEXITCODE -ne 0) { throw "Blood installer failed." }
           $bloodBin = Join-Path $env:LOCALAPPDATA "Programs/Blood/bin"
           "$bloodBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8
@@ -30,7 +34,7 @@ jobs:
       - name: Download pinned WebView2 SDK
         shell: pwsh
         run: |
-          $version = "1.0.2903.40"
+          $version = "1.0.4402.50"
           $archive = Join-Path $env:RUNNER_TEMP "webview2.nupkg"
           $sdk = Join-Path $env:RUNNER_TEMP "webview2-sdk"
           Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$version" -OutFile $archive
