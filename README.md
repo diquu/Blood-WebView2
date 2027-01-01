@@ -4,7 +4,7 @@
 
 Blood WebView2 is an early Windows x64 project for embedding Microsoft's WebView2 control in Blood applications through a narrow C ABI adapter.
 
-> **Status: pre-alpha.** The repository now contains an initial Win32/WebView2 host and a Blood entry-point example. The public binding API, `pkg/ui` integration, runtime smoke tests and performance profile are not complete. Do not treat this bootstrap as a stable library.
+> **Status: pre-alpha.** The repository now contains an initial Win32/WebView2 host and a Blood entry-point example. The public binding API, `pkg/ui` integration, the runtime integration matrix and performance profile are still incomplete. Do not treat this bootstrap as a stable library.
 
 ## Current example
 
@@ -77,7 +77,7 @@ Performance claims require reproducible benchmarks against a C++ WebView2 host u
 
 The integration test executable is written as a Blood package at [tests/integration](tests/integration/); it invokes the native test harness through the same imported C ABI. It is run on Windows x64 by GitHub Actions after installing the WebView2 Evergreen Runtime.
 
-The dynamic suite covers actual runtime behavior, not just source inspection or compilation: environment/controller creation, navigation completion, DOM and JavaScript checks, Unicode, string and JSON message roundtrips, payload sizes through 16 KiB, controller visibility/bounds/zoom state, reload/navigation loops, event unregistration, and repeated controller lifecycle cycles. Each test prints a separate result and asynchronous operations have timeouts.
+The dynamic suite covers actual runtime behavior, not just source inspection or compilation: environment/controller creation, navigation completion, DOM and JavaScript checks, Unicode, string and JSON message roundtrips, payload sizes through 16 KiB, a 48-message ordered burst, 32 parameterized JavaScript cases, a 128-Ki-character local document, controller visibility/bounds/zoom state, reload/navigation loops, event unregistration, invalid-input checks, and repeated controller and environment lifecycle cycles. Each test prints a separate result and asynchronous operations have timeouts.
 
 Run history: [Windows x64 Actions](https://github.com/diquu/Blood-WebView2/actions).
 
