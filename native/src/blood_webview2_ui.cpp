@@ -304,7 +304,7 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
 }
 
 extern "C" int32_t bw2_ui_view_get_state(
-    uint64_t handle, int32_t* out_state, int32_t* out_hresult) {
+    uint64_t handle, int32_t* out_state, int32_t* out_hresult) try {
     if (!out_state || !out_hresult) return kInvalidArgument;
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
@@ -312,9 +312,11 @@ extern "C" int32_t bw2_ui_view_get_state(
     *out_state = view->state;
     *out_hresult = static_cast<int32_t>(view->error);
     return kOk;
+} catch (...) {
+    return kComFailure;
 }
 
-extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
+extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) try {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
     if (owner != kOk) return owner;
@@ -327,9 +329,11 @@ extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
         return kComFailure;
     }
     return kOk;
+} catch (...) {
+    return kComFailure;
 }
 
-extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) {
+extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) try {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
     if (owner != kOk) return owner;
@@ -340,9 +344,11 @@ extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) {
     if (FAILED(hr)) return kComFailure;
     return IsWindow(view->parent) && IsWindowVisible(view->parent) && controller_visible
         ? kOk : kHostUnavailable;
+} catch (...) {
+    return kComFailure;
 }
 
-extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) {
+extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) try {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
     if (owner != kOk) return owner;
@@ -357,9 +363,11 @@ extern "C" int32_t bw2_ui_view_verify_bounds(uint64_t handle) {
     return actual.left == expected.left && actual.top == expected.top &&
         actual.right == expected.right && actual.bottom == expected.bottom
         ? kOk : kHostUnavailable;
+} catch (...) {
+    return kComFailure;
 }
 
-extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) {
+extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) try {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
     if (owner != kOk) return owner;
@@ -372,10 +380,12 @@ extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) {
         return kComFailure;
     }
     return kOk;
+} catch (...) {
+    return kComFailure;
 }
 
 extern "C" int32_t bw2_ui_view_get_navigation(
-    uint64_t handle, uint64_t* out_count, int32_t* out_hresult) {
+    uint64_t handle, uint64_t* out_count, int32_t* out_hresult) try {
     if (!out_count || !out_hresult) return kInvalidArgument;
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
@@ -383,9 +393,11 @@ extern "C" int32_t bw2_ui_view_get_navigation(
     *out_count = view->navigation_count;
     *out_hresult = static_cast<int32_t>(view->navigation_error);
     return kOk;
+} catch (...) {
+    return kComFailure;
 }
 
-extern "C" int32_t bw2_ui_view_close(uint64_t handle) {
+extern "C" int32_t bw2_ui_view_close(uint64_t handle) try {
     if (handle == 0) return kInvalidArgument;
     std::shared_ptr<View> view;
     {
@@ -402,6 +414,8 @@ extern "C" int32_t bw2_ui_view_close(uint64_t handle) {
     view->error = HRESULT_FROM_WIN32(ERROR_CANCELLED);
     view->parent = nullptr;
     return kOk;
+} catch (...) {
+    return kComFailure;
 }
 
 extern "C" int32_t bw2_ui_pending_callbacks(void) {
