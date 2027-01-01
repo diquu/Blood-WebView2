@@ -372,7 +372,20 @@ extern "C" int32_t bw2_ui_pending_callbacks(void) {
     return g_pending_callbacks.load(std::memory_order_relaxed);
 }
 
-extern "C" void bw2_ui_test_record(const char* label, int32_t passed) {
-    if (!label) return;
-    std::printf("[UI %s] %s\\n", passed ? "PASS" : "FAIL", label);
+extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
+    static const char* labels[] = {
+        "pkg/ui window creation and opaque host token",
+        "reject null and stale pkg/ui host tokens",
+        "reject non-owner STA and MTA calls",
+        "cancel async initialization and drain callbacks",
+        "create WebView2 controller on pkg/ui STA",
+        "visible child controller in pkg/ui HWND",
+        "resize child bounds to pkg/ui client area",
+        "deliver local navigation completion on pkg/ui message pump",
+        "reject cross-thread close without destroying controller",
+        "detach WebView2 before pkg/ui destroys parent HWND"
+    };
+    if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
+    std::printf("[pkg/ui %s] %s\\n", passed ? "PASS" : "FAIL", labels[test_id]);
+    std::fflush(stdout);
 }
