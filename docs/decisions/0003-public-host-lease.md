@@ -44,7 +44,7 @@ BloodUiWinHostLeaseResult blood_ui_win_host_lease_release(
 
 The HWND is returned only to native consumers and is borrowed, valid only while the matching lease remains held. The lease token is opaque, nonzero, generation-safe and must not be interpreted as a pointer or HWND. Acquire and release are owner-thread-only. Acquire validates the host-table generation, non-closing state, non-headless shell, live HWND, current process and owner thread before publishing a lease.
 
-The implementation must hold a real `UiHostTable` borrow for the full lease lifetime. Releasing the last lease on the closer thread may complete a previously deferred `Window.close()`; therefore the lease registry must be unlocked and its record detached before calling `ui_host_table_end_borrow`, because that call may destroy the shell and HWND. A failed/wrong-thread release must leave the lease intact so the owning thread can still release it.
+The implementation must hold a real `UiHostTable` borrow for the full lease lifetime. Use one lease per attached child view; do not share or implicitly ref-count a lease in the adapter. Releasing the last lease on the closer thread may complete a previously deferred `Window.close()`; therefore the lease registry must be unlocked and its record detached before calling `ui_host_table_end_borrow`, because that call may destroy the shell and HWND. A failed/wrong-thread release must leave the lease intact so the owning thread can still release it.
 
 No caller may retain the HWND after release. The host owns and destroys the HWND; the lease owns only the right to keep its host shell alive. The WebView2 adapter owns COM references and its child controller, and must detach/close the controller before releasing the host lease.
 
@@ -106,6 +106,8 @@ The lease remains held for every callback path that may dereference the parent H
 - multiple views/leases on one parent and repeated attach/detach stress;
 - parent close after detach, with no callback touching a dead HWND;
 - pending callback count and lease count return to zero on every terminal path.
+
+Blood 0.0.29 already has host-table unit tests for generation/ABA fencing (including wraparound), nested deferred close, borrow rejection after close begins, cross-thread drain ordering, bogus cross-thread end-borrow isolation and borrower overflow. The lease implementation must preserve those existing invariants and add lease-registry/API-specific coverage rather than replacing the upstream tests.
 
 Tests must be split between deterministic hidden/native host tests and a separate visible desktop suite. Avoid network navigation; use local HTML and bounded waits. Do not infer pixel correctness from HWND visibility or bounds checks.
 
