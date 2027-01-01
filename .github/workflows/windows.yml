@@ -43,6 +43,15 @@ jobs:
           "$bloodBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8
           & (Join-Path $bloodBin "blood.exe") --version
 
+      - name: Lock patched pkg/ui integration dependencies
+        shell: pwsh
+        run: |
+          Push-Location tests/integration
+          try {
+          } finally {
+            Pop-Location
+          }
+
       - name: Download pinned WebView2 SDK
         shell: pwsh
         run: |
