@@ -49,7 +49,7 @@ diff --git a/pkg/ui/win/shell_win.c b/pkg/ui/win/shell_win.c
 index 0000000..2222222 100644
 --- a/pkg/ui/win/shell_win.c
 +++ b/pkg/ui/win/shell_win.c
-@@ -37,6 +37,7 @@
+@@ -36,6 +36,7 @@
  #include <string.h>
  #include "../ui_host_abi.h"
  #include "../ui_host_table.h"
@@ -57,7 +57,7 @@ index 0000000..2222222 100644
  #include "../ui_shell_core.h"
  #include "../ui_ime.h"
  #include "../ui_inbox.h"
-@@ -3763,7 +3763,142 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
+@@ -3764,7 +3764,142 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
      return provider;
  }
  
