@@ -18,6 +18,8 @@ Package {
             "bw2_ui_view_navigate_smoke",
             "bw2_ui_view_get_navigation",
             "bw2_ui_view_close",
+            "bw2_ui_pending_callbacks",
+            "bw2_test_ui_wrong_thread",
             "blood_win_hwnd_for_host"
         ]
         windows: Link {
