@@ -2,6 +2,7 @@
 #include <wrl.h>
 #include <WebView2.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -245,8 +246,11 @@ private:
     }
 
     bool wait_for_message(std::size_t old_count, const std::wstring& expected) {
-        return wait_for([&] { return messages_.size() > old_count; }) &&
-            messages_.back() == expected;
+        return wait_for([&] {
+            if (messages_.size() <= old_count) return false;
+            return std::find(messages_.begin() + static_cast<std::ptrdiff_t>(old_count),
+                messages_.end(), expected) != messages_.end();
+        });
     }
 
     void test_navigation_and_script_matrix() {
@@ -452,8 +456,8 @@ private:
         }
         if (has_navigation_token_ && webview_) {
             webview_->remove_NavigationCompleted(navigation_token_);
-            has_navigation_token_ = false;
         }
+        has_navigation_token_ = false;
         webview_.Reset();
         if (controller_) controller_->Close();
         controller_.Reset();
