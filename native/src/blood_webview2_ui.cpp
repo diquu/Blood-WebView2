@@ -523,7 +523,9 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "repeated pkg/ui WebView2 attach/resize/detach cycles",
         "public pkg/ui lease: allocation failure, foreign-thread acquire/release, multi-lease, duplicate/stale rejection and 256-cycle stress",
         "deferred pkg/ui parent close waits for final independent lease release",
-        "WebView2 host lease pins parent through async attach and inert late callback after parent close"
+        "WebView2 host lease pins parent through async attach and inert late callback after parent close",
+        "two simultaneous WebView2 views retain independent leases and survive sibling close",
+        "reused pkg/ui host slot increments generation and rejects prior token"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\n", passed ? "PASS" : "FAIL", labels[test_id]);
@@ -676,6 +678,11 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
     return kComFailure;
 }
 
+
+extern "C" int32_t bw2_ui_test_host_token_same_slot(uint64_t old_token, uint64_t new_token) {
+    if (old_token == 0uLL || new_token == 0uLL || old_token == new_token) return 0;
+    return (old_token & 0xFFFFFFFFuLL) == (new_token & 0xFFFFFFFFuLL) ? 1 : 0;
+}
 
 extern "C" int32_t bw2_ui_test_host_lease_status(uint64_t host_token) try {
     BloodUiWinHostLease lease = 0;
