@@ -64,7 +64,7 @@ jobs:
 
       - name: Configure native adapter
         shell: pwsh
-        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR" -DBLOOD_UI_SOURCE_DIR="$env:BLOOD_UI_SOURCE_DIR"
+        run: cmake -S native -B native/build -A x64 -DWEBVIEW2_SDK_DIR="$env:WEBVIEW2_SDK_DIR" -DBLOOD_UI_SOURCE_DIR="$env:BLOOD_UI_SOURCE_DIR" -DBLOOD_WEBVIEW2_ENABLE_TEST_HOOKS=ON
 
       - name: Build native adapter
         run: cmake --build native/build --config Release
