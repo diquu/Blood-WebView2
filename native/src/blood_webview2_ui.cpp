@@ -1,7 +1,9 @@
 #include "blood_webview2.h"
 #include "ui_win_host_lease.h"
 
+#ifdef BLOOD_WEBVIEW2_TESTING
 extern "C" void blood_ui_win_host_lease_test_fail_next_alloc(void);
+#endif
 
 #include <windows.h>
 #include <commctrl.h>
@@ -69,10 +71,12 @@ std::mutex g_views_mutex;
 std::unordered_map<uint64_t, std::shared_ptr<View>> g_views;
 std::atomic<uint64_t> g_next_handle{1};
 std::atomic<int32_t> g_pending_callbacks{0};
+#ifdef BLOOD_WEBVIEW2_TESTING
 std::atomic<bool> g_fail_next_environment_call{false};
 std::atomic<bool> g_fail_next_environment_callback{false};
 std::atomic<bool> g_fail_next_controller_call{false};
 std::atomic<bool> g_fail_next_controller_callback{false};
+#endif
 
 struct TestLeaseProbe { HWND hwnd = nullptr; DWORD owner_thread = 0; };
 std::mutex g_test_leases_mutex;
@@ -161,6 +165,7 @@ bool close_com_objects(View& view) {
 }
 } // namespace
 
+#ifdef BLOOD_WEBVIEW2_TESTING
 extern "C" void bw2_ui_test_fail_next_environment_call(void) {
     g_fail_next_environment_call.store(true, std::memory_order_release);
 }
@@ -173,6 +178,7 @@ extern "C" void bw2_ui_test_fail_next_controller_call(void) {
 extern "C" void bw2_ui_test_fail_next_controller_callback(void) {
     g_fail_next_controller_callback.store(true, std::memory_order_release);
 }
+#endif
 
 extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view) {
     if (!out_view) return kInvalidArgument;
@@ -246,17 +252,23 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
     g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
     pending_counted = true;
     HRESULT call_hr = E_FAIL;
-    if (!g_fail_next_environment_call.exchange(false, std::memory_order_acq_rel)) {
+    bool fail_environment_call = false;
+#ifdef BLOOD_WEBVIEW2_TESTING
+    fail_environment_call = g_fail_next_environment_call.exchange(false, std::memory_order_acq_rel);
+#endif
+    if (!fail_environment_call) {
     call_hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, nullptr, nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [view](HRESULT hr, ICoreWebView2Environment* environment) -> HRESULT {
                 PendingCallback pending;
                 if (view->closing) return S_OK;
+#ifdef BLOOD_WEBVIEW2_TESTING
                 if (g_fail_next_environment_callback.exchange(false, std::memory_order_acq_rel)) {
                     fail_view(view, E_FAIL);
                     return S_OK;
                 }
+#endif
                 if (!IsWindow(view->parent)) {
                     fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
                     return S_OK;
@@ -270,7 +282,11 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                 view->state = kStateControllerPending;
                 g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
                 HRESULT controller_call = E_FAIL;
-                if (!g_fail_next_controller_call.exchange(false, std::memory_order_acq_rel)) {
+                bool fail_controller_call = false;
+#ifdef BLOOD_WEBVIEW2_TESTING
+                fail_controller_call = g_fail_next_controller_call.exchange(false, std::memory_order_acq_rel);
+#endif
+                if (!fail_controller_call) {
                 controller_call = view->environment->CreateCoreWebView2Controller(
                     view->parent,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
@@ -285,11 +301,13 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                                 fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
                                 return S_OK;
                             }
+#ifdef BLOOD_WEBVIEW2_TESTING
                             if (g_fail_next_controller_callback.exchange(false, std::memory_order_acq_rel)) {
                                 if (controller) (void)controller->Close();
                                 fail_view(view, E_FAIL);
                                 return S_OK;
                             }
+#endif
                             if (FAILED(controller_hr) || !controller) {
                                 fail_view(view, FAILED(controller_hr) ? controller_hr : E_POINTER);
                                 return S_OK;
@@ -604,6 +622,7 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
     if (blood_ui_win_host_lease_acquire(host_token, nullptr, &zeroed_hwnd, &zeroed_tid)
         != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kComFailure;
 
+#ifdef BLOOD_WEBVIEW2_TESTING
     blood_ui_win_host_lease_test_fail_next_alloc();
     BloodUiWinHostLease allocation_lease = 99;
     void* allocation_hwnd = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
@@ -613,6 +632,7 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
     if (allocation_result != BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY ||
         allocation_lease != 0 || allocation_hwnd != nullptr || allocation_tid != 0)
         return kComFailure;
+#endif
 
     BloodUiWinHostLease first = 0, second = 0;
     void* first_hwnd = nullptr;
