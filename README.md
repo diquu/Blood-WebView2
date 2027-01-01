@@ -4,7 +4,7 @@
 
 Blood WebView2 is a Windows x64 project for embedding Microsoft's WebView2 control in Blood applications through a narrow C ABI adapter.
 
- > **Status: pre-alpha. M0 feasibility is complete. M1 is in progress using a maintained, version-pinned source patch for Blood 0.0.29.** The patch adds a public Windows-only `pkg/ui` host lease backed by the real `UiHostTable` borrow mechanism. It is not an upstream release and must be rebuilt/tested against the pinned source revision in CI.
+> **Status: pre-alpha. M0 feasibility is complete. M1 is in progress using a maintained, version-pinned source patch for Blood 0.0.29.** The patch adds a public Windows-only `pkg/ui` host lease backed by the real `UiHostTable` borrow mechanism. It is not an upstream release and must be rebuilt/tested against the pinned source revision in CI.
 
 ## Current examples
 
