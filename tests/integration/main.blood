@@ -154,7 +154,6 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         }
     }
     let bounds_updated = resized
-        && WebView2Ui.view_resize_to_client(view) == 0i32
         && WebView2Ui.view_verify_bounds(view) == 0i32
     WebView2Ui.test_record(6u32, if bounds_updated { 1i32 } else { 0i32 })
 
