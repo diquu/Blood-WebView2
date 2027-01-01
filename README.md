@@ -70,7 +70,7 @@ Performance claims require reproducible benchmarks against a C++ WebView2 host u
 
 ## Tests
 
-The Blood package at [tests/integration](tests/integration/) runs both the standalone native runtime matrix and the attached pkg/ui host proof. M1's latest verified Windows x64 run is [Actions run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917), commit `274b1483cf8d5cc8f8fb947a4c66ab76cdef622e`.
+The Blood package at [tests/integration](tests/integration/) runs both the standalone native runtime matrix and the attached pkg/ui host proof. M1's latest verified Windows x64 run is [Actions run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349), commit `7773babaa88a8562c16c06083fe396fc80b54686`.
 
 The run passed **44 native WebView2 assertions + 19 real `pkg/ui` host/lease assertions = 63 passed, 0 failed**. It also compiled the C ABI probe, compiled the C++ adapter against the public header, applied the patch to the exact pinned Blood source, and built both Blood packages. A fake provider or wrapper around the old resolver is not used.
 
