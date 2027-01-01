@@ -4,8 +4,8 @@ Package {
     src: "."
     entry: "integration.main"
     deps: [
-        Dep { name: "ui", allow_ffi: true }
-        Dep { name: "ui.tokens" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
     ]
     ffi: Ffi {
         symbols: [
