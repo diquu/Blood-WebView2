@@ -35,7 +35,7 @@ Completed evidence:
 
 ### Dependency gate: upstream Blood host lease
 
-Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` provides scoped borrows and deferred same-thread close. The project now maintains a minimal patch against immutable upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`; the patch adds a public C header and owner-thread-affine acquire/release exports backed by that real table. The Windows workflow checks out that exact source, applies the patch with `git apply --check`, and builds the actual `pkg/ui` package as a workspace path dependency.
+Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` provides scoped borrows and deferred same-thread close. The project now maintains a minimal patch against immutable upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`; the patch adds a public C header and owner-thread-affine acquire/release exports backed by that real table. The Windows workflow checks out that exact source, runs the version-guarded source patch script with unique-anchor checks, and builds the actual `pkg/ui` package as a workspace path dependency.
 
 This is a maintained patch, not an upstream release. The patch must stay minimal, be reviewed against each Blood upgrade, and never silently rebase onto a newer tag. See `patches/README.md` and ADR 0003.
 
