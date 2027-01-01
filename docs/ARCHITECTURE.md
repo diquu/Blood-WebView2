@@ -4,20 +4,6 @@
 
 A small, auditable bridge that lets Blood own application-level logic while a narrow native adapter handles WebView2 COM details.
 
-```text
-Blood application
-    |
-    v
-Blood public API
-    |
-    | narrow, documented C ABI
-    v
-Native adapter (C++ / COM)
-    |
-    v
-WebView2 SDK -> WebView2 Runtime
-```
-
 ## Responsibilities
 
 ### Blood layer
@@ -26,52 +12,48 @@ WebView2 SDK -> WebView2 Runtime
 - Explicit ownership and lifecycle.
 - Validation that does not require COM.
 - Typed errors and result mapping.
-- User callbacks, where supported safely by the pinned Blood toolchain.
 - High-level orchestration.
+- UI host polling and application event flow.
 
 ### Native adapter
 
-- COM initialization policy and apartment checks.
-- WebView2 interface creation and calls.
+- COM apartment checks and WebView2 interface creation/calls.
 - COM reference counting.
-- Callback trampolines and lifetime management.
+- Native WebView2 completion/event callbacks and their lifetimes.
 - UTF-8 / UTF-16 conversion at the boundary.
 - Mapping HRESULT and WebView2 errors to stable adapter error codes.
-- UI-thread dispatch and native message pump integration.
+- HWND child placement and synchronization with the owning UI thread.
 
-The adapter should expose opaque handles, not WebView2 COM pointers. The C ABI should be versioned and deliberately small.
+The adapter exposes opaque handles, not WebView2 COM pointers. The C ABI is deliberately small. The M0 prototype keeps WebView2 callbacks entirely in native C++; no callback function pointer or COM interface crosses back into Blood.
 
 ## Threading model
 
-WebView2 controller operations are UI-thread-affine. The initial implementation should use one owning UI thread per host window/controller and ensure all WebView2 calls and event registration/removal happen on that thread.
+WebView2 controller operations are UI-thread-affine. The attached prototype creates and operates the controller on the same STA that owns the pkg/ui window. The adapter validates the COM apartment and compares the HWND's owner thread with the calling thread.
 
-Background work may prepare data, but it must marshal operations to the owning UI thread. The adapter must not silently call COM from arbitrary Blood worker threads.
-
-The host must provide a functioning Windows message pump. M0 must determine how this integrates with the current Blood `pkg/ui` event loop. If the existing loop cannot safely host WebView2, the project must document and implement the smallest supported integration rather than inventing a second competing loop.
+The pkg/ui Window.poll path pumps the existing Win32 message queue and delivers WebView2 completion callbacks. The attached adapter does not start another message pump. Calls from arbitrary Blood workers are rejected rather than silently marshalled or executed on the wrong apartment.
 
 ## Ownership and lifecycle
 
-- Every opaque handle has one documented owner.
-- Close is explicit and idempotent where practical.
-- Event tokens are removed before callback context is released.
-- Callback user data remains alive until unregistration/completion is confirmed.
-- COM references are released deterministically.
-- No callback may enter Blood after its owning object has been closed.
-- Reentrant callbacks must not deadlock the UI dispatcher.
+- pkg/ui owns the parent HWND and its lifetime.
+- The adapter borrows the parent HWND and owns only WebView2 environment/controller/CoreWebView2 references.
+- The Blood caller closes the adapter view before Window.close().
+- The adapter removes its parent-window subclass and WebView2 event registration before releasing COM references.
+- Pending async completion contexts retain their view state until callback completion; close marks the view cancelled, and callbacks that arrive afterward do not touch the parent.
+- A parent WM_NCDESTROY removes the subclass and marks the view failed; normal caller behavior is still detach-before-close.
+- Every adapter view handle is opaque. No COM pointer or HWND is exposed through the public C ABI.
+
+The M0 prototype obtains a borrowed HWND using the internal blood_win_hwnd_for_host export from the exact pinned Blood 0.0.29 package. The host token itself is never reinterpreted as an HWND. The resolver's result is used only on the owning thread; windowed pkg/ui close is owner-thread-affine. This is a feasibility-only dependency, not a stable public contract. M1 must replace it with an explicit supported host lease/child-view API.
 
 ## Error model
 
-The native layer returns stable error codes and optional diagnostic information. HRESULT values may be preserved for debugging but should not be the only public error abstraction.
-
-Errors should distinguish at least:
+The native layer returns stable integer error codes and preserves HRESULT values for diagnostics. The prototype distinguishes:
 - invalid argument / invalid handle;
 - wrong thread or apartment;
-- initialization failure;
-- runtime unavailable;
-- controller creation failure;
-- navigation/script failure;
-- closed/disposed object;
-- callback or dispatch failure.
+- unavailable or stale host;
+- COM failure;
+- asynchronous object not ready.
+
+The public Blood API should map these to typed errors rather than exposing raw integers.
 
 ## String and buffer policy
 
@@ -85,7 +67,7 @@ Prefer a flat C ABI with:
 - opaque pointer-sized handles;
 - fixed-width integer types;
 - explicit buffer pointer + length pairs;
-- explicit callback function pointers + user context;
+- explicit callback function pointers + user context only where callback ownership is fully specified;
 - stable error codes;
 - explicit create/destroy functions.
 
@@ -93,7 +75,13 @@ Avoid exposing C++ classes, templates, exceptions, STL types or COM interfaces t
 
 ## Window integration
 
-The controller needs a valid parent HWND and bounds. In the pinned Blood 0.0.29 Windows `pkg/ui` implementation, `Window.host_handle()` is an opaque generation-tagged `UiHostTable` token, not an HWND; the actual HWND and owner thread live privately in `WinShell` inside `pkg/ui/win/shell_win.c`. The token must never be cast to HWND. No supported public HWND accessor or child-view attachment contract is exposed by this pinned package. See [Decision 0002](decisions/0002-pkg-ui-hwnd-bridge.md) for the required narrow Windows-only bridge and the DirectComposition/child-HWND composition caveat. The green CI integration suite currently validates only an independent native test HWND. M0 is not complete until a real `pkg/ui` window can host and correctly lay out WebView2 without a competing message pump.
+The pinned Blood 0.0.29 Windows pkg/ui implementation stores the HWND and owner thread in a private WinShell. Window.host_handle() is a generation-tagged UiHostTable token, not an HWND. The M0 proof resolves it through the internal blood_win_hwnd_for_host helper, rejects zero/stale/headless tokens, and validates the returned HWND with IsWindow, process ID and owner-thread checks.
+
+The adapter attaches a WebView2 controller to that parent and uses a Win32 subclass to synchronize an inset client rectangle on WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED. Window.poll is the only message pump. CI confirms controller visibility, bounds, navigation completion, invalid-thread behavior, cancellation and detach ordering.
+
+**Rendering limitation:** WebView2 is a separate native child surface. It is not automatically part of the Blood DirectComposition/D3D12 retained scene, and this prototype does not provide arbitrary scene clipping, transforms, texture composition, or hit-testing integration. Use it only as a bounded rectangular native region until a compositor design exists.
+
+M0 is complete as a pinned feasibility spike. M1 must replace the internal resolver with a supported lifetime-safe pkg/ui contract before the integration can be treated as a stable reusable library.
 
 ## Security boundaries
 
