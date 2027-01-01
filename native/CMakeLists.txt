@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.24)
+project(BloodWebView2 LANGUAGES CXX)
+
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Blood WebView2 currently supports Windows x64 only.")
+endif()
+
+if(NOT DEFINED WEBVIEW2_SDK_DIR)
+  message(FATAL_ERROR "Set WEBVIEW2_SDK_DIR to the extracted Microsoft.Web.WebView2 NuGet package.")
+endif()
+
+find_path(WEBVIEW2_INCLUDE_DIR WebView2.h
+  PATHS "${WEBVIEW2_SDK_DIR}/build/native/include"
+  NO_DEFAULT_PATH REQUIRED)
+find_library(WEBVIEW2_LOADER_LIBRARY WebView2LoaderStatic
+  PATHS "${WEBVIEW2_SDK_DIR}/build/native/x64"
+  NO_DEFAULT_PATH REQUIRED)
+
+add_library(blood_webview2 STATIC src/blood_webview2.cpp)
+target_compile_features(blood_webview2 PUBLIC cxx_std_17)
+target_include_directories(blood_webview2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${WEBVIEW2_INCLUDE_DIR}")
+target_compile_definitions(blood_webview2 PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(blood_webview2 PUBLIC "${WEBVIEW2_LOADER_LIBRARY}" user32 ole32)
+set_target_properties(blood_webview2 PROPERTIES
+  CXX_EXTENSIONS OFF
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
