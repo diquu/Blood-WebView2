@@ -39,8 +39,6 @@ enum : int32_t {
     kNotReady = 7,
 };
 
-constexpr UINT_PTR kParentSubclassId = 0x425732;
-
 constexpr wchar_t kSmokeHtml[] = LR"HTML(
 <!doctype html><html><head><meta charset="utf-8"><title>Blood WebView2 pkg/ui smoke</title>
 <style>body{font:16px Segoe UI,sans-serif;margin:32px;background:#15191e;color:#dee2e7}
@@ -59,6 +57,7 @@ struct View {
     EventRegistrationToken navigation_token{};
     bool has_navigation_token = false;
     bool has_parent_subclass = false;
+    UINT_PTR parent_subclass_id = 0;
     bool closing = false;
     int32_t state = kStateEnvironmentPending;
     HRESULT error = S_OK;
@@ -130,7 +129,7 @@ LRESULT CALLBACK parent_subclass_proc(
 bool close_com_objects(View& view) {
     if (view.has_parent_subclass) {
         if (view.parent && IsWindow(view.parent)) {
-            (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, kParentSubclassId);
+            (void)RemoveWindowSubclass(view.parent, parent_subclass_proc, view.parent_subclass_id);
         }
         view.has_parent_subclass = false;
     }
@@ -211,6 +210,7 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
     view->parent = parent;
     view->owner_thread = owner_thread;
     view->host_lease = acquired_lease;
+    view->parent_subclass_id = reinterpret_cast<UINT_PTR>(view.get());
     acquired_lease = 0;
 
     handle = g_next_handle.fetch_add(1, std::memory_order_relaxed);
@@ -288,7 +288,7 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                                 return S_OK;
                             }
                             if (!SetWindowSubclass(
-                                    view->parent, parent_subclass_proc, kParentSubclassId,
+                                    view->parent, parent_subclass_proc, view->parent_subclass_id,
                                     reinterpret_cast<DWORD_PTR>(view.get()))) {
                                 fail_view(view, HRESULT_FROM_WIN32(GetLastError()));
                                 close_com_objects(*view);
