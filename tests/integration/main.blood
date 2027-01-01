@@ -38,6 +38,8 @@ extern service WebView2Ui {
     fn test_record(test_id: u32, passed: i32) = "bw2_ui_test_record"
     @target(os: "windows")
     fn host_is_live(host_token: u64) -> i32 = "bw2_ui_host_is_live"
+    @target(os: "windows")
+    fn test_host_lease_contract(host_token: u64) -> i32 = "bw2_ui_test_host_lease_contract"
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
@@ -80,6 +82,8 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         return 21u8
     }
     WebView2Ui.test_record(0u32, 1i32)
+    let lease_contract_ok = WebView2Ui.test_host_lease_contract(host_token) == 0i32
+    WebView2Ui.test_record(13u32, if lease_contract_ok { 1i32 } else { 0i32 })
 
     // Validate zero/stale tokens and prove the adapter rejects a foreign thread
     // before any WebView2 COM object is created.
@@ -217,7 +221,7 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
         && WebView2Ui.pending_callbacks() == 0i32
     WebView2Ui.test_record(9u32, if repeated_cycles_ok && host_destroyed { 1i32 } else { 0i32 })
 
-    if ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
+    if lease_contract_ok && ready && wrong_thread_close_rejected && visible && dpi_updated && bounds_updated && nav_started && navigation_completed && close_result == 0i32 && repeated_cycles_ok && host_destroyed {
         0u8
     } else {
         23u8
