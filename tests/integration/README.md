@@ -41,6 +41,6 @@ Additional lease coverage verifies null/invalid outputs, allocation failure, own
 
 ## Execution and limits
 
-Every assertion emits an individual [PASS] or [FAIL] line. Asynchronous waits are bounded; a failed assertion returns a non-zero process exit code. The latest verified M1 run is [Actions run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917): **44 native + 19 pkg/ui = 63 passed, 0 failed**. Its logs and binaries are uploaded as the `blood-webview2-windows-x64` artifact.
+Every assertion emits an individual [PASS] or [FAIL] line. Asynchronous waits are bounded; a failed assertion returns a non-zero process exit code. The latest verified M1 run is [Actions run 53080969349](https://github.com/diquu/Blood-WebView2/actions/runs/53080969349): **44 native + 19 pkg/ui = 63 passed, 0 failed**. Its logs and binaries are uploaded as the `blood-webview2-windows-x64` artifact.
 
 These are integration tests, not unit tests and not complete WebView2 API coverage. Interactive keyboard, focus, accessibility, drag/drop, popup, permission and download tests, as well as pixel-level screenshot assertions, need a separate interactive desktop test layer.
