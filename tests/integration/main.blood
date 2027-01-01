@@ -32,7 +32,7 @@ extern service WebView2Ui {
     fn pending_callbacks() -> i32 = "bw2_ui_pending_callbacks"
 }
 
-priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui } {
+priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
     // This is a real pkg/ui-owned window. Its WindowHost poll path pumps the
     // existing Win32 message queue; the WebView2 adapter must not pump separately.
     let mut window = ui.Window.open(
