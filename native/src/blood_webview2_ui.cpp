@@ -69,6 +69,10 @@ std::mutex g_views_mutex;
 std::unordered_map<uint64_t, std::shared_ptr<View>> g_views;
 std::atomic<uint64_t> g_next_handle{1};
 std::atomic<int32_t> g_pending_callbacks{0};
+std::atomic<bool> g_fail_next_environment_call{false};
+std::atomic<bool> g_fail_next_environment_callback{false};
+std::atomic<bool> g_fail_next_controller_call{false};
+std::atomic<bool> g_fail_next_controller_callback{false};
 
 struct TestLeaseProbe { HWND hwnd = nullptr; DWORD owner_thread = 0; };
 std::mutex g_test_leases_mutex;
@@ -157,6 +161,19 @@ bool close_com_objects(View& view) {
 }
 } // namespace
 
+extern "C" void bw2_ui_test_fail_next_environment_call(void) {
+    g_fail_next_environment_call.store(true, std::memory_order_release);
+}
+extern "C" void bw2_ui_test_fail_next_environment_callback(void) {
+    g_fail_next_environment_callback.store(true, std::memory_order_release);
+}
+extern "C" void bw2_ui_test_fail_next_controller_call(void) {
+    g_fail_next_controller_call.store(true, std::memory_order_release);
+}
+extern "C" void bw2_ui_test_fail_next_controller_callback(void) {
+    g_fail_next_controller_callback.store(true, std::memory_order_release);
+}
+
 extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view) {
     if (!out_view) return kInvalidArgument;
     *out_view = 0;
@@ -228,12 +245,18 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
 
     g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
     pending_counted = true;
-    const HRESULT call_hr = CreateCoreWebView2EnvironmentWithOptions(
+    HRESULT call_hr = E_FAIL;
+    if (!g_fail_next_environment_call.exchange(false, std::memory_order_acq_rel)) {
+    call_hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, nullptr, nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [view](HRESULT hr, ICoreWebView2Environment* environment) -> HRESULT {
                 PendingCallback pending;
                 if (view->closing) return S_OK;
+                if (g_fail_next_environment_callback.exchange(false, std::memory_order_acq_rel)) {
+                    fail_view(view, E_FAIL);
+                    return S_OK;
+                }
                 if (!IsWindow(view->parent)) {
                     fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
                     return S_OK;
@@ -246,7 +269,9 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                 view->environment = environment;
                 view->state = kStateControllerPending;
                 g_pending_callbacks.fetch_add(1, std::memory_order_relaxed);
-                const HRESULT controller_call = view->environment->CreateCoreWebView2Controller(
+                HRESULT controller_call = E_FAIL;
+                if (!g_fail_next_controller_call.exchange(false, std::memory_order_acq_rel)) {
+                controller_call = view->environment->CreateCoreWebView2Controller(
                     view->parent,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [view](HRESULT controller_hr, ICoreWebView2Controller* controller) -> HRESULT {
@@ -258,6 +283,11 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                             if (!IsWindow(view->parent)) {
                                 if (controller) (void)controller->Close();
                                 fail_view(view, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE));
+                                return S_OK;
+                            }
+                            if (g_fail_next_controller_callback.exchange(false, std::memory_order_acq_rel)) {
+                                if (controller) (void)controller->Close();
+                                fail_view(view, E_FAIL);
                                 return S_OK;
                             }
                             if (FAILED(controller_hr) || !controller) {
@@ -321,12 +351,14 @@ extern "C" int32_t bw2_ui_view_create(uint64_t ui_host_token, uint64_t* out_view
                             view->error = S_OK;
                             return S_OK;
                         }).Get());
+                }
                 if (FAILED(controller_call)) {
                     g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
                     fail_view(view, controller_call);
                 }
                 return S_OK;
             }).Get());
+    }
 
     if (FAILED(call_hr)) {
         g_pending_callbacks.fetch_sub(1, std::memory_order_relaxed);
