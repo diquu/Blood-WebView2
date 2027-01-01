@@ -40,6 +40,12 @@ extern service WebView2Ui {
     fn host_is_live(host_token: u64) -> i32 = "bw2_ui_host_is_live"
     @target(os: "windows")
     fn test_host_lease_contract(host_token: u64) -> i32 = "bw2_ui_test_host_lease_contract"
+    @target(os: "windows")
+    fn test_lease_acquire(host_token: u64, mut out_lease: u64) -> i32 = "bw2_ui_test_lease_acquire"
+    @target(os: "windows")
+    fn test_lease_is_live(lease: u64) -> i32 = "bw2_ui_test_lease_is_live"
+    @target(os: "windows")
+    fn test_lease_release(lease: u64) -> i32 = "bw2_ui_test_lease_release"
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
