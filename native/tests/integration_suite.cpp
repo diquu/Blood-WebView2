@@ -346,7 +346,7 @@ private:
         for (int i = 1; i <= 32; ++i) {
             const std::wstring n = std::to_wstring(i);
             const std::wstring script = L"String((" + n + L") * (" + n + L"))";
-            const std::wstring expected = L"\\\"" + std::to_wstring(i * i) + L"\\\"";
+            const std::wstring expected = L"\"" + std::to_wstring(i * i) + L"\"";
             std::wstring value;
             if (!execute_script(script, value) || value != expected) {
                 script_matrix_ok = false;
@@ -361,7 +361,7 @@ private:
         std::wstring large_length;
         const bool large_document_ok = navigate_html(large_html) &&
             execute_script(L"String(document.getElementById('bulk').textContent.length)", large_length) &&
-            large_length == L"\\\"131072\\\"";
+            large_length == L"\"131072\"";
         record("Navigate and inspect a 128-Ki-character local HTML document", large_document_ok);
     }
 
@@ -405,7 +405,7 @@ private:
             L"window.chrome.webview.postMessage('json:'+String(e.data.value));}});"
             L"true", json_script_result);
         const bool json_sent = json_response_script &&
-            SUCCEEDED(webview_->PostWebMessageAsJson(L"{\\\"kind\\\":\\\"json\\\",\\\"value\\\":27}"));
+            SUCCEEDED(webview_->PostWebMessageAsJson(L"{\"kind\":\"json\",\"value\":27}"));
         const bool json_roundtrip = json_sent && wait_for_message(json_before, L"json:27");
         record("JSON object host-to-page message and typed page response", json_roundtrip);
 
