@@ -53,6 +53,7 @@ public:
         test_reload_and_navigation_stress();
         test_event_unregistration();
         test_controller_lifecycle_stress();
+        test_borrowed_hwnd_lifecycle();
         test_environment_lifecycle_stress();
 
         cleanup();
@@ -619,6 +620,108 @@ private:
             if (!cycles_ok) break;
         }
         record("Four controller create/navigate/close lifecycle cycles on one environment", cycles_ok);
+    }
+
+
+    void test_borrowed_hwnd_lifecycle() {
+        // The host window belongs to this test (the caller), not WebView2.
+        close_controller();
+
+        HWND borrowed = CreateWindowExW(
+            0, kTestWindowClass, L"Caller-owned borrowed WebView2 host",
+            WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            12, 18, 520, 360, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
+        const bool created = borrowed != nullptr && IsWindow(borrowed);
+        record("Create caller-owned child HWND for borrowed-host attachment", created);
+        if (!created) {
+            if (borrowed && IsWindow(borrowed)) DestroyWindow(borrowed);
+            return;
+        }
+
+        DWORD host_process = 0;
+        const DWORD host_thread = GetWindowThreadProcessId(borrowed, &host_process);
+        const bool same_thread = host_thread == GetCurrentThreadId() &&
+            host_process == GetCurrentProcessId();
+        record("Borrowed HWND belongs to the current UI thread and process", same_thread);
+
+        async_done_ = false;
+        async_result_ = E_PENDING;
+        const HRESULT create_call = environment_->CreateCoreWebView2Controller(
+            borrowed,
+            Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                [this](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+                    async_result_ = hr;
+                    if (SUCCEEDED(hr) && controller) {
+                        controller_ = controller;
+                        controller_->get_CoreWebView2(&webview_);
+                    }
+                    async_done_ = true;
+                    return S_OK;
+                }).Get());
+        const bool created_controller = SUCCEEDED(create_call) &&
+            wait_for([this] { return async_done_; }, 30000) &&
+            SUCCEEDED(async_result_) && controller_ && webview_;
+        record("Attach WebView2 controller to caller-owned HWND asynchronously", created_controller);
+
+        bool bounds_ok = false;
+        bool navigation_ok = false;
+        EventRegistrationToken local_navigation_token{};
+        bool has_local_navigation_token = false;
+        if (created_controller) {
+            RECT client{};
+            GetClientRect(borrowed, &client);
+            bounds_ok = SUCCEEDED(controller_->put_Bounds(client));
+            RECT actual{};
+            bounds_ok = bounds_ok && SUCCEEDED(controller_->get_Bounds(&actual)) &&
+                actual.left == client.left && actual.top == client.top &&
+                actual.right == client.right && actual.bottom == client.bottom;
+
+            const HRESULT event_hr = webview_->add_NavigationCompleted(
+                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                        BOOL success = FALSE;
+                        args->get_IsSuccess(&success);
+                        navigation_result_ = success ? S_OK : E_FAIL;
+                        ++navigation_count_;
+                        return S_OK;
+                    }).Get(), &local_navigation_token);
+            has_local_navigation_token = SUCCEEDED(event_hr);
+            const int before = navigation_count_;
+            const HRESULT nav_hr = has_local_navigation_token
+                ? webview_->NavigateToString(
+                    L"<html><body><main id='borrowed-host'>attached</main></body></html>")
+                : E_FAIL;
+            navigation_ok = SUCCEEDED(nav_hr) &&
+                wait_for([this, before] { return navigation_count_ > before; }, 15000) &&
+                SUCCEEDED(navigation_result_);
+            if (has_local_navigation_token) {
+                webview_->remove_NavigationCompleted(local_navigation_token);
+                has_local_navigation_token = false;
+            }
+        }
+        record("Set and read back bounds relative to borrowed HWND client area", bounds_ok);
+        record("Navigate local content inside borrowed HWND host", navigation_ok);
+
+        close_controller();
+        const bool survived = IsWindow(borrowed) != FALSE;
+        record("WebView2 controller teardown leaves caller-owned HWND alive", survived);
+
+        if (survived) {
+            const bool caller_resize = SetWindowPos(
+                borrowed, nullptr, 12, 18, 713, 427,
+                SWP_NOZORDER | SWP_NOACTIVATE) != FALSE;
+            RECT actual_client{};
+            GetClientRect(borrowed, &actual_client);
+            const bool resize_ok = caller_resize &&
+                actual_client.right == 713 && actual_client.bottom == 427;
+            record("Caller can resize borrowed HWND after WebView2 detach", resize_ok);
+        } else {
+            record("Caller can resize borrowed HWND after WebView2 detach", false);
+        }
+
+        // Only the caller destroys the borrowed host window.
+        const bool caller_destroyed = DestroyWindow(borrowed) != FALSE;
+        record("Caller remains responsible for borrowed HWND destruction", caller_destroyed);
     }
 
     void test_environment_lifecycle_stress() {
