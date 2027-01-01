@@ -14,7 +14,7 @@ A small, auditable bridge that lets Blood own application-level logic while a na
 - Typed errors and result mapping.
 - High-level orchestration.
 - UI host polling and application event flow.
-- After the M1 upstream dependency is met: acquire/release the Windows native child-view lease through a supported pkg/ui contract.
+- Acquire/release the Windows native child-view lease through the maintained public `pkg/ui` API patch, pinned to one immutable Blood source revision.
 
 ### Native adapter
 
@@ -37,8 +37,8 @@ The existing pkg/ui Window.poll path pumps the Win32 message queue and delivers 
 ## Ownership and lifecycle
 
 - pkg/ui owns the parent HWND and its lifetime.
-- The M0 adapter borrows the parent HWND through an internal, version-pinned resolver. This is feasibility-only and not a supported contract.
-- The required M1 contract is a scoped pkg/ui host lease backed by the host table's in-flight borrow. A successful lease pins the host shell and parent HWND until release.
+- M0 borrowed the parent HWND through an internal, version-pinned resolver; that path is retained only as historical feasibility evidence.
+- M1's maintained Blood patch exposes a scoped `BloodUiWinHostLease` backed by `UiHostTable`'s in-flight borrow. A successful lease pins the host shell and parent HWND until its matching release.
 - The adapter owns the lease while the WebView2 environment/controller and async callback contexts may access the host.
 - The adapter owns WebView2 environment/controller/CoreWebView2 references and event registrations.
 - Close order: stop accepting operations; cancel/mark callbacks; remove parent subclass and WebView2 event handlers; close controller; release COM references; drain callback contexts; release the host lease. The precise ordering must ensure no callback can touch the HWND after lease release.
@@ -48,7 +48,7 @@ The existing pkg/ui Window.poll path pumps the Win32 message queue and delivers 
 
 ## Host lease contract status
 
-Blood 0.0.29 exposes no public child-view lease. Its internal Windows host table supports scoped borrows and deferred close, but `blood_win_hwnd_for_host` and `ui_win_hwnd_for_host` are implementation symbols. ADR 0003 defines a proposed native C ABI lease contract, error model, lifecycle and acceptance tests. M1 remains incomplete until the actual upstream pkg/ui implementation is pinned and tested; a local shim or fake provider is not sufficient.
+Blood 0.0.29 upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674` exposes no public child-view lease. This repository carries a minimal patch adding `pkg/ui/ui_win_host_lease.h` and `blood_ui_win_host_lease_acquire/release`, backed by the actual Windows `UiHostTable`. The patch is applied in CI to the pinned upstream source and the real patched `pkg/ui` package is used as a local workspace dependency. This is a maintained downstream patch, not an upstream-supported Blood API; M1 remains incomplete until CI proves the complete dynamic lifetime and failure-path matrix. A fake provider or wrapper around the old resolver is not acceptable.
 
 ## Error model
 
@@ -73,7 +73,7 @@ Avoid exposing C++ classes, templates, exceptions, STL types or COM interfaces t
 
 ## Window integration
 
-The M0 prototype uses Blood 0.0.29's private resolver to obtain a borrowed HWND from the opaque generation-tagged host token. The token itself is never reinterpreted as an HWND. The adapter validates the live HWND, process and owner thread.
+The M0 prototype used Blood 0.0.29's private resolver to obtain a borrowed HWND from the opaque generation-tagged host token. M1 removes that dependency: the adapter calls the public lease API, which borrows the real shell from `UiHostTable`, validates its generation/closing state, rejects headless and foreign-thread hosts, and returns an HWND valid only while the opaque lease remains active. The host token itself is never reinterpreted as an HWND.
 
 The controller is a bounded rectangular native child surface. A Win32 subclass synchronizes bounds on WM_SIZE, WM_DPICHANGED and WM_WINDOWPOSCHANGED. Window.poll remains the only message pump.
 
