@@ -72,11 +72,11 @@ Performance claims require reproducible benchmarks against a C++ WebView2 host u
 
 ## Tests
 
-The Blood package at [tests/integration](tests/integration/) runs both the standalone native runtime matrix and the attached pkg/ui host proof. The latest verified Windows x64 run is [Actions run 53071724683](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit da93c626dd3e2f709327829555da6ae4fb8585ca.
+The Blood package at [tests/integration](tests/integration/) runs both the standalone native runtime matrix and the attached pkg/ui host proof. The latest verified Windows x64 run is [Actions run 53072515265](https://github.com/diquu/Blood-WebView2/actions/runs/53071724683), commit b929f9b2f3003b58bb7c9a03a1c6e27b2775e3ab.
 
-The run passed **44 native WebView2 assertions and 11 pkg/ui attachment assertions (55 total)**. Native coverage includes environment/controller creation, navigation events, DOM and JavaScript checks, Unicode, string/JSON messaging, payload sizes through 16 KiB, a 48-message ordered burst, 32 parameterized JavaScript cases, a 128-Ki-character local document, visibility/bounds/zoom, reload/navigation stress, invalid inputs, and repeated controller/environment lifecycles.
+The run passed **44 native WebView2 assertions and 13 pkg/ui attachment assertions (57 total)**. Native coverage includes environment/controller creation, navigation events, DOM and JavaScript checks, Unicode, string/JSON messaging, payload sizes through 16 KiB, a 48-message ordered burst, 32 parameterized JavaScript cases, a 128-Ki-character local document, visibility/bounds/zoom, reload/navigation stress, invalid inputs, and repeated controller/environment lifecycles.
 
-The pkg/ui checks cover headless/stale/zero host handling, STA and owner-thread enforcement, asynchronous cancellation, attach to the real pkg/ui HWND, controller visibility, automatic resize/DPI message handling, navigation completion through Window.poll, cross-thread close rejection, and detach-before-parent-destruction. The log and Windows binaries are retained in the Actions artifact for 14 days.
+The pkg/ui checks cover headless/stale/zero host handling, STA and owner-thread enforcement, asynchronous cancellation, attach to the real pkg/ui HWND, controller visibility, WM_DPICHANGED and automatic resize handling, navigation completion through Window.poll, cross-thread close rejection, repeated attach/resize/detach cycles, and detach-before-parent-destruction. The log and Windows binaries are retained in the Actions artifact for 14 days.
 
 This is not yet interactive UI automation. Keyboard traversal, focus behavior, accessibility, popup/new-window, permissions, downloads and pixel-level rendering checks still need a separate interactive desktop test layer.
 
