@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: M0 feasibility is complete. M1 implementation and expanded Windows validation are in progress on `m1/host-lease-contract`. The project maintains a small, version-pinned downstream patch against Blood 0.0.29 to add a public Windows host-lease API. No performance guarantee is implied.
+Status: M0 feasibility and M1 host-lease integration are complete for Windows x64 using the maintained downstream patch pinned to Blood 0.0.29. No performance guarantee is implied.
 
 ## M0 — Feasibility spike
 
@@ -31,9 +31,11 @@ Completed evidence:
 
 ## M1 — Core bridge (v0.1)
 
-**Objective:** replace the internal resolver with a real, supported pkg/ui lease and make the attached controller's ownership and failure paths reusable and auditable.
+<badge>Completed · 2027-01-01</badge>
 
-### Dependency gate: upstream Blood host lease
+**Objective:** replace the internal resolver with a real, documented downstream `pkg/ui` lease and make the attached controller's ownership and failure paths reusable and auditable.
+
+### Dependency gate: maintained Blood host lease
 
 Blood 0.0.29 does not expose a public Windows child-view lease. Its internal `UiHostTable` provides scoped borrows and deferred same-thread close. The project now maintains a minimal patch against immutable upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674`; the patch adds a public C header and owner-thread-affine acquire/release exports backed by that real table. The Windows workflow checks out that exact source, runs the version-guarded source patch script with unique-anchor checks, and builds the actual `pkg/ui` package as a workspace path dependency.
 
@@ -54,7 +56,7 @@ This is a maintained patch, not an upstream release. The patch must stay minimal
 - [x] Run the expanded Windows CI suite successfully against the patched real `pkg/ui` package; retain the CI run as acceptance evidence.
 - [x] Publish the supported Blood source revision, patch application steps and compatibility policy.
 
-### Core API after the lease gate
+### Core API delivered in M1
 
 - Environment creation options and deterministic lifetime.
 - Controller creation against a leased existing host.
