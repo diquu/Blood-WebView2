@@ -223,6 +223,41 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     }
     WebView2Ui.test_record(12u32, if repeated_cycles_ok { 1i32 } else { 0i32 })
 
+    // Two independent WebView2 controllers may share one pkg/ui parent. Closing
+    // one must not release the other's lease or destroy its controller.
+    let pair_a = 0u64
+    let pair_b = 0u64
+    let pair_a_created = WebView2Ui.view_create(host_token, mut pair_a) == 0i32
+    let pair_b_created = pair_a_created && WebView2Ui.view_create(host_token, mut pair_b) == 0i32
+    let pair_a_ready = false
+    let pair_b_ready = false
+    if pair_a_created && pair_b_created {
+        for _i in 0..500u64 {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+            let _ = window.poll(10u64, mut into)
+            let state_a = -1i32
+            let state_b = -1i32
+            let hr_a = 0i32
+            let hr_b = 0i32
+            if WebView2Ui.view_get_state(pair_a, mut state_a, mut hr_a) == 0i32 && state_a == 2i32 {
+                pair_a_ready = true
+            }
+            if WebView2Ui.view_get_state(pair_b, mut state_b, mut hr_b) == 0i32 && state_b == 2i32 {
+                pair_b_ready = true
+            }
+            if pair_a_ready && pair_b_ready { break }
+        }
+    }
+    let pair_close_a = pair_a_created && WebView2Ui.view_close(pair_a) == 0i32
+    let pair_b_survives = pair_b_created && pair_b_ready
+        && WebView2Ui.view_get_state(pair_b, mut state, mut native_hr) == 0i32
+        && state == 2i32 && WebView2Ui.view_verify_visible(pair_b) == 0i32
+    let pair_close_b = pair_b_created && WebView2Ui.view_close(pair_b) == 0i32
+    let multiple_views_ok = pair_a_created && pair_b_created && pair_a_ready && pair_b_ready
+        && pair_close_a && pair_b_survives && pair_close_b
+        && WebView2Ui.pending_callbacks() == 0i32
+    WebView2Ui.test_record(16u32, if multiple_views_ok { 1i32 } else { 0i32 })
+
     // The parent remains owned by pkg/ui and is destroyed only after all views detach.
     window.close()
     let host_destroyed = WebView2Ui.host_is_live(host_token) == 0i32
