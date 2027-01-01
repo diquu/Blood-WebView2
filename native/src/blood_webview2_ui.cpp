@@ -261,6 +261,19 @@ extern "C" int32_t bw2_ui_view_resize_to_client(uint64_t handle) {
     return kOk;
 }
 
+extern "C" int32_t bw2_ui_view_verify_visible(uint64_t handle) {
+    auto view = find_view(handle);
+    const int32_t owner = check_owner(view);
+    if (owner != kOk) return owner;
+    if (view->closing) return kInvalidHandle;
+    if (view->state != kStateReady || !view->controller) return kNotReady;
+    BOOL controller_visible = FALSE;
+    const HRESULT hr = view->controller->get_IsVisible(&controller_visible);
+    if (FAILED(hr)) return kComFailure;
+    return IsWindow(view->parent) && IsWindowVisible(view->parent) && controller_visible
+        ? kOk : kHostUnavailable;
+}
+
 extern "C" int32_t bw2_ui_view_navigate_smoke(uint64_t handle) {
     auto view = find_view(handle);
     const int32_t owner = check_owner(view);
