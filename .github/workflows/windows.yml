@@ -63,7 +63,7 @@ jobs:
           try {
             blood check
             if ($LASTEXITCODE -ne 0) { throw "Blood example check failed." }
-            blood build main -o blood-webview2.exe
+            blood build main.main -o blood-webview2.exe
             if ($LASTEXITCODE -ne 0) { throw "Blood example build failed." }
           } finally {
             Pop-Location
