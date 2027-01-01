@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$BloodSourceRoot
+    [string]$BloodSourceRoot,
+    [switch]$EnableTestHooks
 )
 $ErrorActionPreference = "Stop"
 $expectedRevision = "e81cbcb1b714fe58b5f7105029795fb684385674"
@@ -185,14 +186,15 @@ $source = $source.Replace($insertAnchor, $leaseImplementation + $newline + $inse
 # The fail-next-allocation hook is compiled only in this repository's CI-built
 # patched pkg/ui package. It is intentionally absent from the public lease header.
 $manifestPath = Join-Path $uiRoot "package.blood"
-$manifest = [System.IO.File]::ReadAllText($manifestPath)
-$testFlagAnchor = '"-DCOBJMACROS"]'
-if ([regex]::Matches($manifest, [regex]::Escape($testFlagAnchor)).Count -ne 1) {
-    throw "Pinned pkg/ui Windows C flags changed; cannot enable lease fault injection safely."
+if ($EnableTestHooks) {
+    $manifest = [System.IO.File]::ReadAllText($manifestPath)
+    $testFlagAnchor = '"-DCOBJMACROS"]'
+    if ([regex]::Matches($manifest, [regex]::Escape($testFlagAnchor)).Count -ne 1) {
+        throw "Pinned pkg/ui Windows C flags changed; cannot enable lease fault injection safely."
+    }
+    $manifest = $manifest.Replace($testFlagAnchor, '"-DCOBJMACROS", "-DBLOOD_UI_HOST_LEASE_TESTING"]')
+    [System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
 }
-$manifest = $manifest.Replace($testFlagAnchor, '"-DCOBJMACROS", "-DBLOOD_UI_HOST_LEASE_TESTING"]')
-[System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
-
 $header = @'
  // Public Windows-only lease for native child surfaces attached to pkg/ui windows.
  // The HWND is borrowed and must not be used after the matching lease is released.
@@ -243,6 +245,8 @@ if (!(Select-String -Path $sourcePath -Pattern "blood_ui_win_host_lease_acquire"
     throw "Host lease implementation was not inserted."
 }
 if (!(Test-Path $headerPath)) { throw "Public host lease header was not created." }
-if (!(Select-String -Path $sourcePath -Pattern "blood_ui_win_host_lease_test_fail_next_alloc" -Quiet)) { throw "Lease allocation fault-injection hook was not inserted." }
-if (!(Select-String -Path $manifestPath -Pattern "BLOOD_UI_HOST_LEASE_TESTING" -Quiet)) { throw "Lease fault-injection test define was not added to pkg/ui Windows flags." }
+if ($EnableTestHooks) {
+    if (!(Select-String -Path $sourcePath -Pattern "blood_ui_win_host_lease_test_fail_next_alloc" -Quiet)) { throw "Lease allocation fault-injection hook was not inserted." }
+    if (!(Select-String -Path $manifestPath -Pattern "BLOOD_UI_HOST_LEASE_TESTING" -Quiet)) { throw "Lease fault-injection test define was not added to pkg/ui Windows flags." }
+}
 Write-Output "Applied downstream pkg/ui host lease patch to Blood $expectedRevision"
