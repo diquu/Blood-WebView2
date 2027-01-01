@@ -781,11 +781,13 @@ private:
 
 } // namespace
 
-extern "C" int32_t bw2_run_integration_tests(void) {
+extern "C" int32_t bw2_run_integration_tests(void) try {
     // Keep callback context alive for the process lifetime even if a timed-out
     // WebView2 async operation completes during shutdown.
     static IntegrationSuite suite;
     return static_cast<int32_t>(suite.run());
+} catch (...) {
+    return 1;
 }
 
 namespace {
