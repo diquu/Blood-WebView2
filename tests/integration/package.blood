@@ -7,7 +7,7 @@ Package {
         symbols: ["bw2_run_integration_tests"]
         windows: Link {
             lib_dirs: ["vendor/lib"]
-            libs: ["blood_webview2", "WebView2LoaderStatic", "ole32", "user32"]
+            libs: ["blood_webview2", "WebView2LoaderStatic", "ole32", "user32", "advapi32"]
         }
     }
 }
