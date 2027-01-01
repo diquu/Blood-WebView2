@@ -341,6 +341,28 @@ private:
             }
         }
         record("Eight dynamic HTML navigation and DOM verification cycles", all_dynamic_pages);
+
+        bool script_matrix_ok = true;
+        for (int i = 1; i <= 32; ++i) {
+            const std::wstring n = std::to_wstring(i);
+            const std::wstring script = L"String((" + n + L") * (" + n + L"))";
+            const std::wstring expected = L"\\\"" + std::to_wstring(i * i) + L"\\\"";
+            std::wstring value;
+            if (!execute_script(script, value) || value != expected) {
+                script_matrix_ok = false;
+                break;
+            }
+        }
+        record("Thirty-two parameterized JavaScript evaluation cases", script_matrix_ok);
+
+        const std::wstring large_body(128 * 1024, L'z');
+        const std::wstring large_html =
+            L"<html><body><pre id='bulk'>" + large_body + L"</pre></body></html>";
+        std::wstring large_length;
+        const bool large_document_ok = navigate_html(large_html) &&
+            execute_script(L"String(document.getElementById('bulk').textContent.length)", large_length) &&
+            large_length == L"\\\"131072\\\"";
+        record("Navigate and inspect a 128-Ki-character local HTML document", large_document_ok);
     }
 
     void test_web_message_roundtrips() {
@@ -386,6 +408,31 @@ private:
             SUCCEEDED(webview_->PostWebMessageAsJson(L"{\\\"kind\\\":\\\"json\\\",\\\"value\\\":27}"));
         const bool json_roundtrip = json_sent && wait_for_message(json_before, L"json:27");
         record("JSON object host-to-page message and typed page response", json_roundtrip);
+
+        const std::size_t burst_before = messages_.size();
+        bool burst_sent = true;
+        constexpr int kBurstMessages = 48;
+        for (int i = 0; i < kBurstMessages; ++i) {
+            const std::wstring value = L"burst-" + std::to_wstring(i);
+            if (FAILED(webview_->PostWebMessageAsString(value.c_str()))) {
+                burst_sent = false;
+                break;
+            }
+        }
+        const bool burst_received = burst_sent && wait_for([&] {
+            return messages_.size() >= burst_before + kBurstMessages;
+        }, 15000);
+        bool burst_ordered = burst_received;
+        if (burst_ordered) {
+            for (int i = 0; i < kBurstMessages; ++i) {
+                if (messages_[burst_before + static_cast<std::size_t>(i)] !=
+                    L"burst-" + std::to_wstring(i)) {
+                    burst_ordered = false;
+                    break;
+                }
+            }
+        }
+        record("Forty-eight ordered host/page/host messages without loss", burst_ordered);
 
         bool source_available = !last_message_source_.empty();
         record("WebMessageReceived exposes message source URI", source_available);
