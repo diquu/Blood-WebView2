@@ -7,10 +7,10 @@ This project temporarily carries a narrowly scoped patch for Blood's Windows `pk
 - Upstream repository: https://github.com/anomalyco/blood
 - Release: `v0.0.29`
 - Commit: `e81cbcb1b714fe58b5f7105029795fb684385674`
-- Patch: [blood-0.0.29-host-lease.patch](blood-0.0.29-host-lease.patch)
-- Apply/verify script: [prepare-blood-source.ps1](prepare-blood-source.ps1)
+- Patch implementation: [apply-blood-host-lease.ps1](apply-blood-host-lease.ps1)
+- Fetch/pin/prepare script: [prepare-blood-source.ps1](prepare-blood-source.ps1)
 
-The Windows workflow fetches this exact commit, verifies the checked-out SHA, runs `git apply --check`, applies the patch with whitespace errors rejected, and builds the real `pkg/ui` package as a local workspace dependency. The temporary checkout is ignored by Git and recreated from scratch on each run.
+The Windows workflow fetches this exact commit, verifies the checked-out SHA, and runs the version-guarded patch script. The script requires unique source anchors before modifying `shell_win.c`, creates the public header, and fails closed if the upstream source shape differs. CI then runs `git diff --check` and builds the real `pkg/ui` package as a local workspace dependency. The temporary checkout is ignored by Git and recreated from scratch on each run.
 
 ## Patch contents
 
@@ -26,8 +26,8 @@ The Windows workflow fetches this exact commit, verifies the checked-out SHA, ru
 ## Compatibility policy
 
 1. Do not update the Blood revision without reviewing the upstream host-table and Windows shell lifecycle changes.
-2. Update the immutable source SHA, patch, API tests, and this document together.
-3. CI must prove the patch applies cleanly and compile/link against the patched real `pkg/ui` source.
+2. Update the immutable source SHA, patch script, API tests, and this document together.
+3. CI must prove the exact source anchors are present, the patch script completes cleanly, and compile/link against the patched real `pkg/ui` source.
 4. Keep the patch small; do not fork or copy the entire Blood repository into this project.
 5. If upstream adopts an equivalent public API, compare semantics and tests before removing the patch. Do not silently switch to a similarly named but weaker HWND getter.
 
