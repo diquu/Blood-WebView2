@@ -19,6 +19,7 @@ Package {
             "bw2_ui_view_get_navigation",
             "bw2_ui_view_close",
             "bw2_ui_pending_callbacks",
+            "bw2_ui_test_record",
             "bw2_test_ui_wrong_thread",
             "bw2_test_ui_wrong_thread_close",
             "bw2_test_ui_reject_mta",
