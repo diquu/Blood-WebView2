@@ -6,8 +6,8 @@ Package {
     ffi: Ffi {
         symbols: ["bw2_run_demo"]
         windows: Link {
-            lib_dirs: ["../../native/build"]
-            libs: ["blood_webview2"]
+            lib_dirs: ["vendor/lib"]
+            libs: ["blood_webview2", "WebView2LoaderStatic", "ole32", "user32"]
         }
     }
 }
