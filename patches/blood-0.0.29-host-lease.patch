@@ -57,7 +57,7 @@ index 0000000..2222222 100644
  #include "../ui_shell_core.h"
  #include "../ui_ime.h"
  #include "../ui_inbox.h"
-@@ -3763,6 +3763,135 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
+@@ -3763,7 +3763,136 @@ void *ui_win_a11y_root_for_host(uint64_t host) {
      return provider;
  }
  
