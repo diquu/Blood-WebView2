@@ -519,7 +519,8 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "headless pkg/ui windows expose no attachable HWND",
         "WebView2 child bounds remain synchronized through WM_DPICHANGED",
         "repeated pkg/ui WebView2 attach/resize/detach cycles",
-        "public pkg/ui lease: multi-lease, owner-thread release, duplicate rejection and stale token"
+        "public pkg/ui lease: multi-lease, owner-thread release, duplicate rejection and stale token",
+        "deferred pkg/ui parent close waits for final independent lease release"
     };
     if (test_id >= sizeof(labels) / sizeof(labels[0])) return;
     std::printf("[pkg/ui %s] %s\n", passed ? "PASS" : "FAIL", labels[test_id]);
