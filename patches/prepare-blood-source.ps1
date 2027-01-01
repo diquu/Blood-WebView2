@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0 -or $actual -ne $revision) {
     throw "Blood source revision mismatch: expected $revision, got $actual"
 }
 
-& (Join-Path $PSScriptRoot "apply-blood-host-lease.ps1") -BloodSourceRoot $bloodDir
+& (Join-Path $PSScriptRoot "apply-blood-host-lease.ps1") -BloodSourceRoot $bloodDir -EnableTestHooks
 if ($LASTEXITCODE -ne 0) { throw "Applying the pinned Blood host-lease patch failed." }
 
 # The app workspace is the only workspace for this CI checkout. The upstream
