@@ -1,6 +1,8 @@
 #include "blood_webview2.h"
 #include "ui_win_host_lease.h"
 
+extern "C" void blood_ui_win_host_lease_test_fail_next_alloc(void);
+
 #include <windows.h>
 #include <commctrl.h>
 #include <objbase.h>
@@ -519,7 +521,7 @@ extern "C" void bw2_ui_test_record(uint32_t test_id, int32_t passed) {
         "headless pkg/ui windows expose no attachable HWND",
         "WebView2 child bounds remain synchronized through WM_DPICHANGED",
         "repeated pkg/ui WebView2 attach/resize/detach cycles",
-        "public pkg/ui lease: foreign-thread acquire/release, multi-lease, duplicate/stale rejection and 256-cycle stress",
+        "public pkg/ui lease: allocation failure, foreign-thread acquire/release, multi-lease, duplicate/stale rejection and 256-cycle stress",
         "deferred pkg/ui parent close waits for final independent lease release",
         "WebView2 host lease pins parent through async attach and inert late callback after parent close"
     };
@@ -567,6 +569,16 @@ extern "C" int32_t bw2_ui_test_host_lease_contract(uint64_t host_token) try {
         zeroed_lease != 0 || zeroed_hwnd != nullptr || zeroed_tid != 0) return kComFailure;
     if (blood_ui_win_host_lease_acquire(host_token, nullptr, &zeroed_hwnd, &zeroed_tid)
         != BLOOD_UI_WIN_HOST_LEASE_INVALID_ARGUMENT) return kComFailure;
+
+    blood_ui_win_host_lease_test_fail_next_alloc();
+    BloodUiWinHostLease allocation_lease = 99;
+    void* allocation_hwnd = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+    uint32_t allocation_tid = 99;
+    const auto allocation_result = blood_ui_win_host_lease_acquire(
+        host_token, &allocation_lease, &allocation_hwnd, &allocation_tid);
+    if (allocation_result != BLOOD_UI_WIN_HOST_LEASE_OUT_OF_MEMORY ||
+        allocation_lease != 0 || allocation_hwnd != nullptr || allocation_tid != 0)
+        return kComFailure;
 
     BloodUiWinHostLease first = 0, second = 0;
     void* first_hwnd = nullptr;
