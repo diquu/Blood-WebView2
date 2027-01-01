@@ -2,6 +2,15 @@ Workspace {
     members: [
         "examples/minimal",
         "tests/integration",
+        ".blood-upstream/pkg/abi",
+        ".blood-upstream/pkg/color",
+        ".blood-upstream/pkg/gpu",
+        ".blood-upstream/pkg/motion",
         ".blood-upstream/pkg/ui",
+        ".blood-upstream/pkg/ui/authority",
+        ".blood-upstream/pkg/ui/doc",
+        ".blood-upstream/pkg/ui/handoff",
+        ".blood-upstream/pkg/ui/render_plan",
+        ".blood-upstream/pkg/ui/tokens",
     ]
 }
