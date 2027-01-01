@@ -16,27 +16,32 @@ find_library(WEBVIEW2_LOADER_LIBRARY WebView2LoaderStatic
   PATHS "${WEBVIEW2_SDK_DIR}/build/native/x64"
   NO_DEFAULT_PATH REQUIRED)
 
+# Keep the standalone demo/test archive independent of pkg/ui's internal HWND
+# resolver. Only the integration package links the optional pkg/ui bridge.
 add_library(blood_webview2 STATIC
   src/blood_webview2.cpp
-  src/blood_webview2_ui.cpp
   tests/integration_suite.cpp)
 
-target_compile_features(blood_webview2 PUBLIC cxx_std_17)
-if(MSVC)
-  target_compile_options(blood_webview2 PRIVATE /utf-8 /W4 /permissive-)
-endif()
-target_include_directories(blood_webview2 PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/include"
-  "${WEBVIEW2_INCLUDE_DIR}")
-target_compile_definitions(blood_webview2 PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(blood_webview2 PUBLIC "${WEBVIEW2_LOADER_LIBRARY}" user32 ole32)
+add_library(blood_webview2_ui STATIC
+  src/blood_webview2_ui.cpp)
 
-set_target_properties(blood_webview2 PROPERTIES
-  CXX_EXTENSIONS OFF
-  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+foreach(target IN ITEMS blood_webview2 blood_webview2_ui)
+  target_compile_features(${target} PUBLIC cxx_std_17)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
+  endif()
+  target_include_directories(${target} PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${WEBVIEW2_INCLUDE_DIR}")
+  target_compile_definitions(${target} PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(${target} PUBLIC "${WEBVIEW2_LOADER_LIBRARY}" user32 ole32)
+  set_target_properties(${target} PROPERTIES
+    CXX_EXTENSIONS OFF
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endforeach()
 
 # Blood deliberately restricts lib_dirs to paths inside each package.
-# Stage the generated .lib and the WebView2 static loader into each consumer package.
+# Stage the base archive into both packages; only integration links the pkg/ui bridge.
 set(EXAMPLE_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../examples/minimal/vendor/lib")
 set(TEST_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../tests/integration/vendor/lib")
 add_custom_command(TARGET blood_webview2 POST_BUILD
@@ -45,4 +50,9 @@ add_custom_command(TARGET blood_webview2 POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:blood_webview2>" "${TEST_LIB_DIR}/blood_webview2.lib"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WEBVIEW2_LOADER_LIBRARY}" "${EXAMPLE_LIB_DIR}/WebView2LoaderStatic.lib"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WEBVIEW2_LOADER_LIBRARY}" "${TEST_LIB_DIR}/WebView2LoaderStatic.lib"
+  VERBATIM)
+
+add_custom_command(TARGET blood_webview2_ui POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${TEST_LIB_DIR}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:blood_webview2_ui>" "${TEST_LIB_DIR}/blood_webview2_ui.lib"
   VERBATIM)
