@@ -15,6 +15,7 @@ Package {
             "bw2_ui_view_resize_to_client",
             "bw2_ui_view_verify_visible",
             "bw2_ui_view_verify_bounds",
+            "bw2_ui_view_test_dpi",
             "bw2_ui_view_navigate_smoke",
             "bw2_ui_view_get_navigation",
             "bw2_ui_view_close",
