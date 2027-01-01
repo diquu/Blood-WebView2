@@ -37,7 +37,7 @@ foreach(target IN ITEMS blood_webview2 blood_webview2_ui blood_webview2_tests)
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${WEBVIEW2_INCLUDE_DIR}")
   target_compile_definitions(${target} PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_link_libraries(${target} PUBLIC "${WEBVIEW2_LOADER_LIBRARY}" user32 ole32)
+  target_link_libraries(${target} PUBLIC "${WEBVIEW2_LOADER_LIBRARY}" user32 ole32 comctl32)
   set_target_properties(${target} PROPERTIES
     CXX_EXTENSIONS OFF
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
