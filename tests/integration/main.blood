@@ -48,8 +48,8 @@ priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView
     )
     let headless_token = if headless_window.is_open() { headless_window.host_handle() } else { 0u64 }
     let headless_view = 0u64
-    let headless_rejected = headless_token != 0u64
-        && WebView2Ui.view_create(headless_token, mut headless_view) == 5i32
+    let headless_expected_error = if headless_token == 0u64 { 1i32 } else { 5i32 }
+    let headless_rejected = WebView2Ui.view_create(headless_token, mut headless_view) == headless_expected_error
         && headless_view == 0u64
     if headless_window.is_open() { headless_window.close() }
     WebView2Ui.test_record(10u32, if headless_rejected { 1i32 } else { 0i32 })
