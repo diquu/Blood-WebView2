@@ -26,7 +26,7 @@ Package {
         ]
         windows: Link {
             lib_dirs: ["vendor/lib"]
-            libs: ["blood_webview2", "blood_webview2_ui", "blood_webview2_tests", "WebView2LoaderStatic", "ole32", "user32", "advapi32"]
+            libs: ["blood_webview2", "blood_webview2_tests", "blood_webview2_ui", "WebView2LoaderStatic", "ole32", "user32", "advapi32"]
         }
     }
 }
