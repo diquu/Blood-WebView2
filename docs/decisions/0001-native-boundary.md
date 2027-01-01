@@ -1,6 +1,6 @@
 # ADR 0001: Keep the WebView2 native boundary narrow
 
-- Status: Proposed
+- Status: Accepted after M0 feasibility validation
 - Date: 2026-12-31
 
 ## Context
@@ -19,7 +19,7 @@ The adapter will:
 - own callback trampolines and prevent callbacks after teardown;
 - avoid C++ exceptions crossing the C ABI.
 
-Blood will own the public API, application-level state and explicit lifecycle. The exact Blood FFI declarations will be written only after M0 verifies the current compiler syntax and supported ABI.
+Blood will own the public API, application-level state and explicit lifecycle. The M0 proof validated Blood 0.0.29 extern service declarations, fixed-width C ABI calls and static-library linking on Windows x64. Native WebView2 callbacks remain native C++ callbacks; no callback ABI into Blood is required by the current spike.
 
 ## Why not a large C++ runtime?
 
