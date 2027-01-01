@@ -39,10 +39,10 @@ class IntegrationSuite {
 public:
     int run() {
         std::printf("Blood WebView2 dynamic integration suite\n");
-        if (!initialize_com()) return finish();
-        if (!create_host_window()) return finish();
-        if (!create_environment()) return finish();
-        if (!create_controller()) return finish();
+        if (!initialize_com()) { cleanup(); return finish(); }
+        if (!create_host_window()) { cleanup(); return finish(); }
+        if (!create_environment()) { cleanup(); return finish(); }
+        if (!create_controller()) { cleanup(); return finish(); }
 
         test_navigation_and_script_matrix();
         test_web_message_roundtrips();
@@ -71,6 +71,21 @@ private:
     HRESULT navigation_result_ = E_PENDING;
     std::vector<std::wstring> messages_;
     std::wstring last_message_source_;
+    bool async_done_ = false;
+    HRESULT async_result_ = E_PENDING;
+    bool script_done_ = false;
+    HRESULT script_result_hr_ = E_PENDING;
+    std::wstring script_result_text_;
+
+    void pump_for(DWORD duration_ms) {
+        const auto deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(duration_ms);
+        while (std::chrono::steady_clock::now() < deadline) {
+            pump_messages();
+            MsgWaitForMultipleObjectsEx(0, nullptr, 10, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
+        pump_messages();
+    }
 
     template <typename Predicate>
     bool wait_for(Predicate predicate, DWORD timeout_ms = 15000) {
@@ -122,40 +137,41 @@ private:
     }
 
     bool create_environment() {
-        bool completed = false;
-        HRESULT result = E_PENDING;
+        async_done_ = false;
+        async_result_ = E_PENDING;
         const HRESULT call = CreateCoreWebView2EnvironmentWithOptions(
             nullptr, nullptr, nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-                [this, &completed, &result](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
-                    result = hr;
+                [this](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
+                    async_result_ = hr;
                     if (SUCCEEDED(hr) && env) environment_ = env;
-                    completed = true;
+                    async_done_ = true;
                     return S_OK;
                 }).Get());
-        const bool ready = SUCCEEDED(call) && wait_for([&] { return completed; }, 30000);
-        const bool ok = ready && SUCCEEDED(result) && environment_;
+        const bool ready = SUCCEEDED(call) && wait_for([this] { return async_done_; }, 30000);
+        const bool ok = ready && SUCCEEDED(async_result_) && environment_.Get() != nullptr;
         record("Create WebView2 environment asynchronously", ok);
         return ok;
     }
 
     bool create_controller() {
-        bool completed = false;
-        HRESULT result = E_PENDING;
+        async_done_ = false;
+        async_result_ = E_PENDING;
         const HRESULT call = environment_->CreateCoreWebView2Controller(
             hwnd_,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                [this, &completed, &result](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
-                    result = hr;
+                [this](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+                    async_result_ = hr;
                     if (SUCCEEDED(hr) && controller) {
                         controller_ = controller;
                         controller_->get_CoreWebView2(&webview_);
                     }
-                    completed = true;
+                    async_done_ = true;
                     return S_OK;
                 }).Get());
-        const bool ready = SUCCEEDED(call) && wait_for([&] { return completed; }, 30000);
-        const bool ok = ready && SUCCEEDED(result) && controller_ && webview_;
+        const bool ready = SUCCEEDED(call) && wait_for([this] { return async_done_; }, 30000);
+        const bool ok = ready && SUCCEEDED(async_result_) &&
+            controller_.Get() != nullptr && webview_.Get() != nullptr;
         record("Create WebView2 controller and CoreWebView2", ok);
         if (!ok) return false;
 
@@ -210,18 +226,22 @@ private:
     }
 
     bool execute_script(const std::wstring& script, std::wstring& result_text) {
-        bool completed = false;
-        HRESULT result = E_PENDING;
+        script_done_ = false;
+        script_result_hr_ = E_PENDING;
+        script_result_text_.clear();
         const HRESULT call = webview_->ExecuteScript(
             script.c_str(),
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-                [&completed, &result, &result_text](HRESULT hr, LPCWSTR json) -> HRESULT {
-                    result = hr;
-                    result_text = json ? json : L"";
-                    completed = true;
+                [this](HRESULT hr, LPCWSTR json) -> HRESULT {
+                    script_result_hr_ = hr;
+                    script_result_text_ = json ? json : L"";
+                    script_done_ = true;
                     return S_OK;
                 }).Get());
-        return SUCCEEDED(call) && wait_for([&] { return completed; }) && SUCCEEDED(result);
+        const bool completed = SUCCEEDED(call) && wait_for([this] { return script_done_; });
+        if (!completed || FAILED(script_result_hr_)) return false;
+        result_text = script_result_text_;
+        return true;
     }
 
     bool wait_for_message(std::size_t old_count, const std::wstring& expected) {
@@ -396,7 +416,7 @@ private:
         const bool execute_ok = execute_script(
             L"window.chrome.webview.postMessage('must-not-reach-removed-handler')",
             script_result);
-        wait_for([&] { return false; }, 250);
+        pump_for(250);
         const bool ok = SUCCEEDED(remove_hr) && execute_ok && messages_.size() == before;
         record("Unregister WebMessageReceived and verify no further callback", ok);
     }
@@ -416,22 +436,23 @@ private:
     }
 
     bool create_controller_silent() {
-        bool completed = false;
-        HRESULT result = E_PENDING;
+        async_done_ = false;
+        async_result_ = E_PENDING;
         const HRESULT call = environment_->CreateCoreWebView2Controller(
             hwnd_,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                [this, &completed, &result](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
-                    result = hr;
+                [this](HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+                    async_result_ = hr;
                     if (SUCCEEDED(hr) && controller) {
                         controller_ = controller;
                         controller_->get_CoreWebView2(&webview_);
                     }
-                    completed = true;
+                    async_done_ = true;
                     return S_OK;
                 }).Get());
-        return SUCCEEDED(call) && wait_for([&] { return completed; }, 30000) &&
-            SUCCEEDED(result) && controller_ && webview_;
+        return SUCCEEDED(call) && wait_for([this] { return async_done_; }, 30000) &&
+            SUCCEEDED(async_result_) && controller_.Get() != nullptr &&
+            webview_.Get() != nullptr;
     }
 
     void test_controller_lifecycle_stress() {
@@ -442,14 +463,25 @@ private:
                 cycles_ok = false;
                 break;
             }
-            std::wstring html = L"<html><body>lifecycle-" + std::to_wstring(i) + L"</body></html>";
-            const bool nav_ok = SUCCEEDED(webview_->NavigateToString(html.c_str())) &&
-                wait_for([&] {
-                    LPWSTR uri = nullptr;
-                    const bool got = SUCCEEDED(webview_->get_Source(&uri)) && uri != nullptr;
-                    if (uri) CoTaskMemFree(uri);
-                    return got;
-                }, 15000);
+            EventRegistrationToken token{};
+            const int nav_before = navigation_count_;
+            const HRESULT event_hr = webview_->add_NavigationCompleted(
+                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                        BOOL success = FALSE;
+                        args->get_IsSuccess(&success);
+                        navigation_result_ = success ? S_OK : E_FAIL;
+                        ++navigation_count_;
+                        return S_OK;
+                    }).Get(), &token);
+            std::wstring html = L"<html><head><title>lifecycle-" +
+                std::to_wstring(i) + L"</title></head><body>iteration</body></html>";
+            const bool nav_started = SUCCEEDED(event_hr) &&
+                SUCCEEDED(webview_->NavigateToString(html.c_str()));
+            const bool nav_ok = nav_started &&
+                wait_for([this, nav_before] { return navigation_count_ > nav_before; }, 15000) &&
+                SUCCEEDED(navigation_result_);
+            if (SUCCEEDED(event_hr)) webview_->remove_NavigationCompleted(token);
             if (!nav_ok) cycles_ok = false;
             close_controller();
             if (!cycles_ok) break;
