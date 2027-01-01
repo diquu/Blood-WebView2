@@ -48,7 +48,7 @@ The existing pkg/ui Window.poll path pumps the Win32 message queue and delivers 
 
 ## Host lease contract status
 
-Blood 0.0.29 upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674` exposes no public child-view lease. This repository carries a minimal patch adding `pkg/ui/ui_win_host_lease.h` and `blood_ui_win_host_lease_acquire/release`, backed by the actual Windows `UiHostTable`. The patch is applied in CI to the pinned upstream source and the real patched `pkg/ui` package is used as a local workspace dependency. This is a maintained downstream patch, not an upstream-supported Blood API; M1 remains incomplete until CI proves the complete dynamic lifetime and failure-path matrix. A fake provider or wrapper around the old resolver is not acceptable.
+Blood 0.0.29 upstream commit `e81cbcb1b714fe58b5f7105029795fb684385674` exposes no public child-view lease. This repository carries a minimal patch adding `pkg/ui/ui_win_host_lease.h` and `blood_ui_win_host_lease_acquire/release`, backed by the actual Windows `UiHostTable`. The patch is applied in CI to the pinned upstream source and the real patched `pkg/ui` package is used as a local workspace dependency. This is a maintained downstream patch, not an upstream-supported Blood API. M1's complete static and dynamic lifetime/failure-path matrix passed in [CI run 53080273917](https://github.com/diquu/Blood-WebView2/actions/runs/53080273917). A fake provider or wrapper around the old resolver is not used.
 
 ## Error model
 
