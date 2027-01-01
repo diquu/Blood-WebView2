@@ -18,6 +18,7 @@ find_library(WEBVIEW2_LOADER_LIBRARY WebView2LoaderStatic
 
 add_library(blood_webview2 STATIC
   src/blood_webview2.cpp
+  src/blood_webview2_ui.cpp
   tests/integration_suite.cpp)
 
 target_compile_features(blood_webview2 PUBLIC cxx_std_17)
