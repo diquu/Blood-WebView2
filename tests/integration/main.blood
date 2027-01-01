@@ -37,6 +37,24 @@ extern service WebView2Ui {
 }
 
 priv fn run_pkg_ui_attachment() -> u8 needs { ui.WindowHost, WebView2Ui, WebView2Integration } {
+    // Headless hosts have a valid pkg/ui token but no native HWND; the bridge
+    // must reject them instead of returning a null/invalid parent window.
+    let headless_window = ui.Window.open(
+        160.0,
+        120.0,
+        "Blood WebView2 — headless host rejection",
+        ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Headless {},
+    )
+    let headless_token = if headless_window.is_open() { headless_window.host_handle() } else { 0u64 }
+    let headless_view = 0u64
+    let headless_rejected = headless_token != 0u64
+        && WebView2Ui.view_create(headless_token, mut headless_view) == 5i32
+        && headless_view == 0u64
+    if headless_window.is_open() { headless_window.close() }
+    WebView2Ui.test_record(10u32, if headless_rejected { 1i32 } else { 0i32 })
+    if !headless_rejected { return 30u8 }
+
     // This is a real pkg/ui-owned window. Its WindowHost poll path pumps the
     // existing Win32 message queue; the WebView2 adapter must not pump separately.
     let window = ui.Window.open(
